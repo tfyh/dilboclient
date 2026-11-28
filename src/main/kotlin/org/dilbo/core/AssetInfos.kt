@@ -23,25 +23,41 @@ package org.dilbo.core
 
 import javafx.scene.image.Image
 import org.dilbo.storage.ResProvider
+import org.tfyh.control.Event
+import org.tfyh.control.EventHandlerIF
 import org.tfyh.data.Config
 import org.tfyh.data.DataBase
 import org.tfyh.data.Parser
 import org.tfyh.data.ParserName
 import org.tfyh.data.Table
 import org.tfyh.util.Language
-import org.tfyh.control.EventHandlerIF
 import org.tfyh.data.NoZoneDateTime
+import org.tfyh.control.EventQueue
+import org.tfyh.control.EventType
 import java.io.ByteArrayInputStream
 
-class AssetInfos {
+class AssetInfos: EventHandlerIF {
 
 
     companion object {
 
         val assetInfoTables = listOf("assets", "logbook", "damages", "reservations")
-
+        private lateinit var iconNone: Image
+        private lateinit var iconDamaged: Image
+        private lateinit var iconBooked: Image
+        private lateinit var iconOnTheWater: Image
+        private lateinit var iconAvailable: Image
         private val instance = AssetInfos()
-        fun getInstance() = instance
+        fun singleton() = instance
+        private fun initIcons(): Image {
+            val resProvider = ResProvider.singleton()
+            iconNone = Image(ByteArrayInputStream(resProvider.getDrawable("none.png")))
+            iconDamaged = Image(ByteArrayInputStream(resProvider.getDrawable("boat_damaged.png")))
+            iconBooked = Image(ByteArrayInputStream(resProvider.getDrawable("boat_booked.png")))
+            iconOnTheWater = Image(ByteArrayInputStream(resProvider.getDrawable("boat_onthewater.png")))
+            iconAvailable = Image(ByteArrayInputStream(resProvider.getDrawable("boat_available.png")))
+            return iconNone
+        }
     }
 
     data class AssetInfo(
@@ -54,74 +70,84 @@ class AssetInfos {
         var damaged: Boolean = false, // is set true, if unfixed damages of severity "NOTUSEABLE" exists with this asset
         var damagedUsable: Boolean = false, // is set true, if unfixed damages of any other severity exists with this asset
         var available: Boolean = false, // reflects baseStatus == "AVAILABLE" && !away && !booked && !damaged
-        var iconResource: Image = Image(ByteArrayInputStream(ResProvider.getSingleton().getDrawable("none.png"))),
+        var iconResource: Image = initIcons(), // this wll provide the late initialisation of all icons
         var places: Int = -1 // collected from the first boat variant
-    )
+    ) {
+        override fun toString() = "$baseStatus with $places places" +
+                (if (hidden) " (hidden)" else "") +
+                (if (away) " away" else "") +
+                (if (booked) " booked" else "") +
+                (if (damaged) " damaged" else "") +
+                (if (damagedUsable) " damaged-usable" else "")
+    }
 
+    // The list of compiled status information per asset. Uses the short uuid for index.
     private val assetInfoList: MutableMap<String, AssetInfo> = mutableMapOf()
 
-    private fun getAssetInfo(uuid: String?): AssetInfo {
+    /**
+     * Get the asset information if already created, or create an empty new one, if not yet existing.
+     */
+    private fun getOrCreateAssetInfo(uuid: String?): AssetInfo {
         if (uuid == null)
             return AssetInfo() // this will create an AssetInfo which is not attached to the
         // assetInfoList, i.e. which will be ignored.
-        var assetInfo = AssetInfo()
-        if (assetInfoList[uuid] == null)
-            assetInfoList[uuid] = assetInfo
-        else
-            assetInfo = assetInfoList[uuid] ?: AssetInfo()
+        val shortUuid = uuid.substring(0, 11)
+        val assetInfo = assetInfoList[shortUuid] ?: AssetInfo()
+        assetInfoList[shortUuid] = assetInfo
         return assetInfo
     }
 
+
     /**
      * Collect the asset status for all assets by scanning the logbook, damages and reservations,
-     * or update some based on the changed table
+     * or update some asset information on the changed table.
      */
      fun build(changedTable: Table? = null) {
 
         val changedTableName = changedTable?.record?.item?.name() ?: ""
-        val singleTable = changedTableName.isNotEmpty()
-        if (!singleTable)
-            assetInfoList.clear()
+        val buildForAllTables = (changedTable == null)
+        if (buildForAllTables) assetInfoList.clear()
 
+        val db = DataBase.singleton()
         var selector: Table.Selector
         // damaged
-        if (!singleTable || (changedTableName == "damages")) {
+        if (buildForAllTables || (changedTableName == "damages")) {
             selector = Table.Selector(
                 children = mutableListOf(
                     Table.Selector("fixed", Table.Comparison.EQUAL, false),
                     Table.Selector("severity", Table.Comparison.EQUAL, "NOTUSEABLE")
                 ), childrenAnd = true
             )
-            val damaged = DataBase.getInstance().select("damages", selector)
+            val damaged = db.select("damages", selector)
             for (assetInfoUuid in assetInfoList.keys)
                 assetInfoList[assetInfoUuid]?.damaged = false
             for (row in damaged)
-                getAssetInfo(row["asset_uuid"]).damaged = true
+                getOrCreateAssetInfo(row["asset_uuid"]).damaged = true
         }
 
         // damaged, but still usable
-        if (!singleTable || (changedTableName == "damages")) {
+        if (buildForAllTables || (changedTableName == "damages")) {
             selector = Table.Selector(
                 children = mutableListOf(
                     Table.Selector("fixed", Table.Comparison.EQUAL, false),
                     Table.Selector("severity", Table.Comparison.NOT_EQUAL, "NOTUSEABLE")
                 ), childrenAnd = true
             )
-            val usable = DataBase.getInstance().select("damages", selector)
+            val usable = db.select("damages", selector)
             for (assetInfoUuid in assetInfoList.keys)
                 assetInfoList[assetInfoUuid]?.damagedUsable = false
             for (row in usable)
-                getAssetInfo(row["asset_uuid"]).damagedUsable = true
+                getOrCreateAssetInfo(row["asset_uuid"]).damagedUsable = true
         }
 
         // away on the water
-        if (!singleTable || (changedTableName == "logbook")) {
+        if (buildForAllTables || (changedTableName == "logbook")) {
             selector = Table.Selector("end", Table.Comparison.IS_EMPTY, "")
-            val away = DataBase.getInstance().select("logbook", selector)
+            val away = db.select("logbook", selector)
             for (assetInfoUuid in assetInfoList.keys)
                 assetInfoList[assetInfoUuid]?.away = false
             for (row in away)
-                getAssetInfo(row["asset_uuid"]).away = true
+                getOrCreateAssetInfo(row["asset_uuid"]).away = true
         }
 
         // currently booked (always rebuild due to the change of "now")
@@ -132,65 +158,65 @@ class AssetInfos {
                 Table.Selector("end", Table.Comparison.GREATER_OR_EQUAL, now)
             ), childrenAnd = true
         )
-        val booked = DataBase.getInstance().select("reservations", selector)
+        val booked = db.select("reservations", selector)
         for (assetInfoUuid in assetInfoList.keys)
             assetInfoList[assetInfoUuid]?.booked = false
         for (row in booked)
-            getAssetInfo(row["asset_uuid"]).booked = true
+            getOrCreateAssetInfo(row["asset_uuid"]).booked = true
 
         // with a future reservation (always rebuild due to the change of "now")
         selector = Table.Selector("start", Table.Comparison.GREATER_THAN, now)
-        val bookedLater = DataBase.getInstance().select("reservations", selector)
+        val bookedLater = db.select("reservations", selector)
         for (assetInfoUuid in assetInfoList.keys)
             assetInfoList[assetInfoUuid]?.bookedLater = false
         for (row in bookedLater)
-            getAssetInfo(row["asset_uuid"]).bookedLater = true
+            getOrCreateAssetInfo(row["asset_uuid"]).bookedLater = true
 
         // add all other assets, the icon, places and base status, remove invalid boat uuids
-        val assets = DataBase.getInstance().select(
+        val assets = db.select(
             "assets",
             Table.Selector("invalid_from", Table.Comparison.IS_EMPTY, "")
         )
-        val boatVariants = Config.getInstance().getItem(".catalogues.boat_variants")
+
+        val boatVariants = Config.singleton().getItem(".catalogues.boat_variants")
         for (asset in assets) {
             val uuid = asset["uuid"]
             if (uuid != null) {
-                if (assetInfoList[uuid] == null)
-                    assetInfoList[uuid] = AssetInfo()
-                val assetInfo = assetInfoList[uuid]
-                if (assetInfo != null) {
-                    // index on uuid and shortUuid used.
-                    val shortUuid = uuid.substring(0, 11)
-                    if (assetInfoList[shortUuid] == null)
-                        assetInfoList[shortUuid] = assetInfo
-                    assetInfo.baseStatus = asset["base_status"] ?: ""
-                    if (assetInfo.baseStatus.isEmpty())
-                        assetInfo.baseStatus = "AVAILABLE"
-                    assetInfo.unavailable = (assetInfo.baseStatus == "NOTAVAILABLE")
-                    assetInfo.hidden = (assetInfo.baseStatus == "HIDE")
-                    assetInfo.available =
-                        (assetInfo.baseStatus == "AVAILABLE") && !assetInfo.away &&
-                                !assetInfo.booked && !assetInfo.damaged
-                    assetInfo.iconResource =
-                        if (assetInfo.damaged)
-                            Image(ByteArrayInputStream(ResProvider.getSingleton().getDrawable("boat_damaged.png")))
-                        else if (assetInfo.booked)
-                            Image(ByteArrayInputStream(ResProvider.getSingleton().getDrawable("boat_booked.png")))
-                        else if (assetInfo.away)
-                            Image(ByteArrayInputStream(ResProvider.getSingleton().getDrawable("boat_onthewater.png")))
-                        else
-                            Image(ByteArrayInputStream(ResProvider.getSingleton().getDrawable("boat_available.png")))
-                    val variantOptions = Parser.parse(
-                        asset["variant_options"] ?: "",
-                        ParserName.STRING_LIST, Language.CSV
-                    ) as List<*>
-                    val firstVariantName = (variantOptions.getOrNull(0) as String?) ?: ""
-                    assetInfo.places =
-                        (boatVariants.getChild(firstVariantName)?.getChild("places")
-                            ?.value() as Int?) ?: 1
-                }
+                // initialise the asset information, if not yet available
+                val shortUuid = uuid.substring(0, 11)
+                val assetInfo = assetInfoList[shortUuid] ?: AssetInfo()
+                if (assetInfoList[shortUuid] == null)
+                    assetInfoList[shortUuid] = assetInfo
+
+                // set the asset status information
+                assetInfo.baseStatus = (asset["base_status"] ?: "").ifEmpty {  "AVAILABLE" }
+                assetInfo.unavailable = (assetInfo.baseStatus == "NOTAVAILABLE")
+                assetInfo.hidden = (assetInfo.baseStatus == "HIDE")
+                assetInfo.available =
+                    (assetInfo.baseStatus == "AVAILABLE") && !assetInfo.away &&
+                            !assetInfo.booked && !assetInfo.damaged
+
+                // set the asset status icon
+                assetInfo.iconResource =
+                    if (assetInfo.damaged) iconDamaged
+                    else if (assetInfo.booked) iconBooked
+                    else if (assetInfo.away) iconOnTheWater
+                    else iconAvailable
+
+                // get the asset places by using the first of ita variant options
+                val variantOptions = Parser.parse(
+                    asset["variant_options"] ?: "",
+                    ParserName.STRING_LIST, Language.CSV
+                ) as List<*>
+                val firstVariantName = (variantOptions.getOrNull(0) as String?) ?: ""
+                assetInfo.places =
+                    (boatVariants.getChild(firstVariantName)?.getChild("places")
+                        ?.value() as Int?) ?: 0
             }
         }
+        // create a new event on completion for Lists to listen to.
+        EventQueue.append(type = EventType.DATA_EVENT, name = "assetInfosRebuilt",
+            sourceItem = if (!buildForAllTables) changedTable.record.item else Config.singleton().invalidItem)
     }
 
     /**
@@ -201,13 +227,13 @@ class AssetInfos {
         return assetInfoList[uuid] ?: AssetInfo()
     }
 
-    fun handleEvent(event: EventHandlerIF.Event): Boolean {
-        val tableName = event.sourceItem.name()
-        val table = DataBase.getInstance().getTableOrNull(tableName) ?: return false
-        if (assetInfoTables.indexOf(table.record.item.name()) >= 0) {
+    override fun handleEvent(event: Event): Boolean {
+        if ((event.type != EventType.DATA_EVENT) || (event.name == "assetInfosRebuilt"))
+            return false
+        val table = DataBase.singleton().getTableOrNull(event.sourceItem.name()) ?: return false
+        if ((assetInfoTables.indexOf(table.record.item.name()) >= 0)) {
+            // rebuild all Asset information
             build(table)
-            val assetRebuildEvent = EventHandlerIF.Event(EventHandlerIF.EventType.DATA_EVENT, "assetInfosRebuilt")
-            EventHandler.getSingleton().handleEvent(assetRebuildEvent)
         }
         return true
     }

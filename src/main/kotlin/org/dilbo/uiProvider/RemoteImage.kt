@@ -40,11 +40,11 @@ import java.io.ByteArrayInputStream
 class RemoteImage(val item: Item, val httpClient: HttpClient?, val dimensions: ViewBuilder.Dimensions): UIProviderIF, ImageView() {
 
     // use the actual server URL, not the configured one. Maybe a manually entered URL on login.
-    val serverUrl = ApiHandler.getInstance().getUrl()
+    val serverUrl = ApiHandler.singleton().getUrl()
 
     override fun build(): Pane {
         val imageView = ImageView()
-        val resProvider = ResProvider.getSingleton()
+        val resProvider = ResProvider.singleton()
         imageView.image = Image(ByteArrayInputStream(resProvider.getDrawable("none.png")))
 
         imageView.apply {

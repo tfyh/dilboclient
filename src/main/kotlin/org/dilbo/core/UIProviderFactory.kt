@@ -21,30 +21,26 @@
 
 package org.dilbo.core
 
+import io.ktor.client.*
 import javafx.scene.control.ScrollPane
+import javafx.scene.layout.Border
 import javafx.scene.layout.HBox
 import javafx.scene.layout.Priority
 import javafx.scene.layout.VBox
+import org.dilbo.storage.ResProvider
 import org.dilbo.uiProvider.*
 import org.dilbo.uiProvider.List
 import org.tfyh.api.ApiHandler
+import org.tfyh.control.Event
 import org.tfyh.data.*
-import org.tfyh.jfx.ui.UIProviderIF
-import org.tfyh.jfx.ui.UIProviderFactoryIF
-import org.tfyh.jfx.ui.ViewBuilder.Dimensions
-import org.tfyh.jfx.ui.ViewBuilder
-import org.tfyh.jfx.ui.appLabel
-import org.tfyh.util.I18n
-import org.tfyh.util.Language
-import org.tfyh.util.User
-import io.ktor.client.HttpClient
-import javafx.scene.layout.Border
-import org.dilbo.storage.ResProvider
-import org.tfyh.control.EventHandlerIF
 import org.tfyh.jfx.design.AppColours
 import org.tfyh.jfx.design.AppDimensions
 import org.tfyh.jfx.design.AppFonts
-import org.tfyh.jfx.ui.Sector
+import org.tfyh.jfx.ui.*
+import org.tfyh.jfx.ui.ViewBuilder.Dimensions
+import org.tfyh.util.I18n
+import org.tfyh.util.Language
+import org.tfyh.util.User
 
 class UIProviderFactory: UIProviderFactoryIF {
 
@@ -61,11 +57,11 @@ class UIProviderFactory: UIProviderFactoryIF {
          */
         fun fill(template: String, row: Map<String, String>): String {
 
-            val config = Config.getInstance()
+            val config = Config.singleton()
             var filled = template.replace("~\\", "\n")
 
             // check special text
-            filled = filled.replace("{welcomeMessage}", ApiHandler.getInstance().getWelcomeMessage())
+            filled = filled.replace("{welcomeMessage}", ApiHandler.singleton().getWelcomeMessage())
 
             // check for configuration path elements, whether a replacement is requested
             var c1 = filled.indexOf ("{.")
@@ -86,7 +82,7 @@ class UIProviderFactory: UIProviderFactoryIF {
                 return filled
             val uid = row["uid"] ?:
                 return filled
-            val tableName = Indices.getInstance().getTableForUid(uid)
+            val tableName = Indices.singleton().getTableForUid(uid)
             val recordItem = config.getItem(".tables.$tableName")
             if (!recordItem.isValid())
                 return filled
@@ -108,13 +104,12 @@ class UIProviderFactory: UIProviderFactoryIF {
             return filled
         }
 
-        // DIALOG DISPLAY
-        // ==============
-        /**
-         * Display a dialogue with a notice
-         */
-        fun displayDialog(headline: String, text: String) {
-            ViewBuilder.getInstance().showDialogue("~*$headline*~~\\$text")
+        // RANKING DISPLAY
+        // ===============
+        fun displayRanking(event: Event) {
+            val viewBuilder = ViewBuilder.singleton()
+            val statistics = Statistics(viewBuilder.getStageDimensions(ViewBuilder.StageType.STATISTICS))
+            viewBuilder.show(ViewBuilder.StageType.STATISTICS, statistics.build())
         }
 
         // DETAILS DISPLAY
@@ -122,19 +117,19 @@ class UIProviderFactory: UIProviderFactoryIF {
         /**
          * Display the details for a record in the modal. This does not depend on trigger source.
          */
-        fun displayDetails(event: EventHandlerIF.Event) {
+        fun displayDetails(event: Event) {
 
             val uid = event.uid
-            val db = DataBase.getInstance()
-            val indices = Indices.getInstance()
+            val db = DataBase.singleton()
+            val indices = Indices.singleton()
             val tableName = indices.getTableForUid(uid)
             val row = db.select(tableName,
                 Table.Selector(fieldName = "uid", compare = Table.Comparison.EQUAL, filter = uid),
                 1).getOrNull(0) ?: mutableMapOf()
 
-            val viewBuilder = ViewBuilder.getInstance()
-            val modalWidth = viewBuilder.getModalMaxDimensions(ViewBuilder.dialogSizing).widthPx
-            val config = Config.getInstance()
+            val viewBuilder = ViewBuilder.singleton()
+            val modalWidth = viewBuilder.getStageDimensions(ViewBuilder.StageType.MESSAGE).widthPx
+            val config = Config.singleton()
             val recordItem = config.getItem(".tables.$tableName")
             if (recordItem.isValid()) {
 
@@ -157,7 +152,7 @@ class UIProviderFactory: UIProviderFactoryIF {
                                 record.formatValue(field, config.language())
                         val fieldLabel = appLabel("~*" + field.label() + "*~", field)
                         fieldLabel.prefWidth = modalWidth * 0.4
-                        val valueLabel = appLabel(toShow, Config.getInstance().invalidItem)
+                        val valueLabel = appLabel(toShow, Config.singleton().invalidItem)
                         HBox.setHgrow(valueLabel, Priority.ALWAYS)
                         val detail = HBox(fieldLabel, valueLabel).apply {
                             prefWidth = modalWidth.toDouble()
@@ -179,7 +174,7 @@ class UIProviderFactory: UIProviderFactoryIF {
                     prefWidth = modalWidth.toDouble()
                 }
                 val content = VBox(heading, detailsPane)
-                viewBuilder.showModal(content)
+                viewBuilder.show(ViewBuilder.StageType.MESSAGE, content)
 
             }
         }
@@ -188,7 +183,7 @@ class UIProviderFactory: UIProviderFactoryIF {
          * Get a summary of the current dilbo installation for display in the dialogue
          */
         fun dilboAbout(): String {
-            val config = Config.getInstance()
+            val config = Config.singleton()
             val appURL = config.appUrl
             val appVersion = config.appVersion
             val language = config.language()
@@ -206,33 +201,33 @@ class UIProviderFactory: UIProviderFactoryIF {
      */
     override fun getProvider(item: Item, dimensions: Dimensions, host: Sector): UIProviderIF? {
 
-        if (item == Config.getInstance().invalidItem)
+        if (item == Config.singleton().invalidItem)
             return Warning("-???-", item)
 
-        val config = Config.getInstance()
+        val config = Config.singleton()
         val providerName = item.value()
         val providerItem = config.getItem(".ui.providers.$providerName")
         val type: String = providerItem.getChild("type")?.valueCsv() ?: "noProvider"
 
         val menuItem = config.getItem(".access.menus.client")
         val permissionsString: String = item.getChild("permissions")?.valueStr() ?: "anonymous"
-        val isDisplayAllowed = User.getInstance().isAllowedItem(permissionsString)
+        val isDisplayAllowed = User.singleton().isAllowedItem(permissionsString)
 
         return if (!isDisplayAllowed) {
-            val message = if (User.getInstance().userId() > 0)
-                I18n.getInstance().t("aJAUJg|Sorry, no access to °%1°", item.label())
+            val message = if (User.singleton().userId() > 0)
+                I18n.singleton().t("aJAUJg|Sorry, no access to °%1°", item.label())
             else ""
             Warning(message, item)
         } else when (type) {
-            "menu" -> Menu(menuItem, dimensions, ResProvider.getSingleton(), host)
+            "menu" -> Menu(menuItem, dimensions, ResProvider.singleton(), host)
             "list" -> List(providerItem, dimensions)
-            "statistics" -> Statistics(providerItem, dimensions)
+            "statistics" -> Statistics(dimensions)
             "clock" -> Clock(providerItem, dimensions)
             "apiStatus" -> ApiStatus(providerItem, dimensions)
             "textView" -> TextView(providerItem)
             "imageView" -> RemoteImage(providerItem, httpClient, dimensions)
             "noProvider" -> null
-            else -> Warning(I18n.getInstance().t(
+            else -> Warning(I18n.singleton().t(
                 "Cannot display invalid ui-provider type '%1'", type), item)
         }
     }

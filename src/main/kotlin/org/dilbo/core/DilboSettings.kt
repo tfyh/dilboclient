@@ -28,11 +28,11 @@ class DilboSettings {
 
     companion object {
         private val dilboSettings = DilboSettings()
-        fun getInstance() = dilboSettings
+        fun singleton() = dilboSettings
     }
 
     val today = NoZoneDateTime.now()
-    val config = Config.getInstance()
+    val config = Config.singleton()
 
     /**
      * Get the current sports year start for today. This is not a value, but a function, because

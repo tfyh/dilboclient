@@ -14,7 +14,7 @@ class ResProvider private constructor(): ResProviderIF {
 
     companion object {
         val instance = ResProvider()
-        fun getSingleton() = instance
+        fun singleton() = instance
 
         val resourceFileList = mutableMapOf(
             // Because there is no way to list files in the jar archives directory, the list has to
@@ -39,6 +39,11 @@ class ResProvider private constructor(): ResProviderIF {
                 "menu_reportDamage.png",
                 "menu_requestReservation.png",
                 "menu_sendMessage.png",
+                "record_not_synched.png",
+                "statistics_person.png",
+                "statistics_boat.png",
+                "statistics_destination.png",
+                "statistics_water.png",
                 "none.png"),
             "fonts" to listOf("prompt_bold.ttf",
                 "prompt_bold_italic.ttf",
@@ -54,7 +59,7 @@ class ResProvider private constructor(): ResProviderIF {
     override suspend fun readBytes(path: String): ByteArray {
         val resourceAsStream = this.javaClass.getResourceAsStream(path)
         if (resourceAsStream == null) {
-            Config.getInstance().logger.log(LoggerSeverity.WARNING,"ResourceProvider.readBytes()",
+            Config.singleton().logger.log(LoggerSeverity.WARNING,"ResourceProvider.readBytes()",
                 "Resource not found: $path")
             return byteArrayOf()
         }

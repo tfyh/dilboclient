@@ -35,7 +35,7 @@ class DilboAbout(val resProvider: ResProviderIF): UIProviderIF {
         return VBox(20.0, ImageView(logo).apply {
             fitWidth = 250.0
             fitHeight = 250.0
-        }, appLabel(text, Config.getInstance().invalidItem)).apply {
+        }, appLabel(text, Config.singleton().invalidItem)).apply {
             alignment = Pos.CENTER
         }
     }

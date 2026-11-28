@@ -19,12 +19,15 @@ import javafx.scene.Scene
 import javafx.stage.Screen
 import javafx.stage.Stage
 import javafx.stage.StageStyle
-import org.dilbo.core.EventHandler
+import org.dilbo.core.ApiEventHandler
+import org.dilbo.core.AssetInfos
+import org.dilbo.core.TextSuggestionsEventHandler
 import org.dilbo.core.UIProviderFactory
-import org.dilbo.storage.ResProvider
 import org.tfyh.api.ApiHandler
-import org.tfyh.jfx.design.AppFonts
-import org.tfyh.jfx.ui.Looper
+import org.tfyh.control.Cron
+import org.tfyh.control.EventQueue
+import org.tfyh.control.EventType
+import org.tfyh.control.LoggerSeverity
 import org.tfyh.jfx.ui.ViewBuilder
 
 /**
@@ -33,12 +36,9 @@ import org.tfyh.jfx.ui.ViewBuilder
 class Main : Application() {
 
     private lateinit var primaryStage: Stage
-    val eventHandler = EventHandler.getSingleton()
     val uiProviderFactory = UIProviderFactory()
-    val looper = Looper.getSingleton()
 
     companion object {
-        const val LOOPER_PERIOD_MILLIS = 20L
         val screenWidth = Screen.getPrimary().bounds.width
         val screenHeight = Screen.getPrimary().bounds.height
         val windowHeight = screenHeight
@@ -47,24 +47,33 @@ class Main : Application() {
 
     override fun start(primaryStage: Stage) {
         this.primaryStage = primaryStage
-        AppFonts.load(ResProvider.getSingleton(), ViewBuilder.fontZoom)
-        looper.start(LOOPER_PERIOD_MILLIS, eventHandler)
-        ApiHandler.getInstance().start()
+
+        // initialise the event management. Needs the toolkit to be initialised
+        EventQueue.start(listOf(
+            ApiHandler.singleton(),
+            ApiEventHandler.singleton(),
+            AssetInfos.singleton(),
+            TextSuggestionsEventHandler
+        ))
+        logger.log(LoggerSeverity.INFO, "Main.start()", "Event queue started.")
+
+        // build the user interface
         startUI()
+        logger.log(LoggerSeverity.INFO, "Main.start()", "User interface started.")
+        Cron.start()
+        logger.log(LoggerSeverity.INFO, "Main.start()", "Cron timer started")
+
+        // Trigger the login prompt
+        EventQueue.append(type = EventType.API_EVENT, name = "login")
+
     }
 
     fun startUI() {
-        val viewBuilder = ViewBuilder.getInstance()
-        viewBuilder.init(eventHandler, uiProviderFactory, primaryStage, windowWidth.toInt(), windowHeight.toInt())
+        val viewBuilder = ViewBuilder.singleton()
+        viewBuilder.init(uiProviderFactory, primaryStage, windowWidth.toInt(), windowHeight.toInt())
         primaryStage.initStyle(StageStyle.UNDECORATED)
         primaryStage.setScene(Scene(viewBuilder.build(), windowWidth, windowHeight))
         primaryStage.show()
     }
-
-    override fun stop() {
-        looper.stop()
-        super.stop()
-    }
-
 
 }

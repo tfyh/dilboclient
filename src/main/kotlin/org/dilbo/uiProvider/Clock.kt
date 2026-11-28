@@ -14,75 +14,74 @@
 
 package org.dilbo.uiProvider
 
+import javafx.application.Platform
 import javafx.beans.property.SimpleStringProperty
 import javafx.geometry.Pos
+import javafx.scene.Cursor
 import javafx.scene.control.Label
 import javafx.scene.layout.Pane
 import javafx.scene.layout.StackPane
+import org.dilbo.storage.ResProvider
+import org.dilbo.uiProvider.ApiStatus.Companion.sectorBackground
+import org.dilbo.uiProvider.Menu.Companion.menuBackgroundHover
+import org.tfyh.control.Event
 import org.tfyh.control.EventHandlerIF
 import org.tfyh.data.Item
 import org.tfyh.data.NoZoneDateTime
 import org.tfyh.jfx.design.AppFonts
-import org.tfyh.jfx.ui.Looper
+import org.tfyh.control.EventQueue
 import org.tfyh.jfx.ui.UIProviderIF
 import org.tfyh.jfx.ui.ViewBuilder
+import org.tfyh.control.Cron
+import org.tfyh.control.EventType
 import org.tfyh.util.Language
-import org.tfyh.util.Timer
 
 /**
  * Provide a date and time display. Will be updated all 0.5 seconds.
  */
-class Clock(val item: Item, val dimensions: ViewBuilder.Dimensions): UIProviderIF, EventHandlerIF {
+class Clock(val item: Item, val dimensions: ViewBuilder.Dimensions): UIProviderIF, EventHandlerIF, Cron.Receiver {
 
-    val model = Model()
+    // val model = Model()
+    val timeProperty = SimpleStringProperty("00:00:00")
 
     override fun build(): Pane {
-        model.timer.start(500L)
         val label = Label()
         label.font = AppFonts.h3
-        label.textProperty().bindBidirectional(model.timeProperty)
+        label.textProperty().bindBidirectional(timeProperty)
+        Cron.register(this, 500L)
+
         // use a stack-pane to centre the element
         val stackPane = StackPane(label).apply {
             alignment = Pos.CENTER
             prefWidth = dimensions.widthPx.toDouble()
             prefHeight = dimensions.heightPx.toDouble()
-            onMouseClicked = { e ->
-                if (!e.isControlDown) // controlDown click is used for debugging.
-                    Looper.instance.append(EventHandlerIF.Event(EventHandlerIF.EventType.UI_EVENT,
-                        "dilboAbout", sourceItem = item))
-            }
+            cursor = Cursor.HAND
+            onMouseEntered = { background = menuBackgroundHover }
+            onMouseExited = { background = sectorBackground }
+            onMouseClicked = { EventQueue.append(type = EventType.UI_EVENT, name = "dilboAbout", sourceItem = item) }
         }
-        ViewBuilder.getInstance().registerHandler(this, EventHandlerIF.EventType.SYSTEM_EVENT)
-        isDisplayedOn = stackPane
         return stackPane
     }
 
-    override var isDisplayedOn: Pane? = null
-        get() = field // Access the backing field
-        set(value) { field = value } // Modify the backing field
-
-    override fun handleEvent(event: EventHandlerIF.Event): Boolean {
-        if ((event.type == EventHandlerIF.EventType.SYSTEM_EVENT) &&
-            (event.name == "clock")) {
-            model.timeProperty.value = event.message
+    /**
+     * This is to handle the click on the Sector.
+     */
+    override fun handleEvent(event: Event): Boolean {
+        if ((event.type == EventType.UI_EVENT) &&
+            (event.name == "dilboAbout"))  {
+            val dilboAbout = DilboAbout(ResProvider.singleton())
+            ViewBuilder.singleton().show(ViewBuilder.StageType.MESSAGE, dilboAbout.build())
             return true
         }
         return false
     }
 
-    companion object {
-        /**
-         * A view model triggering update twice per second for time display
-         */
-        class Model {
-            val timeProperty = SimpleStringProperty("00:00:00")
-            val looper = Looper.getSingleton()
-            // "suspend" is needed for timer instantiation
-            suspend fun update() {
-                looper.append(EventHandlerIF.Event(EventHandlerIF.EventType.SYSTEM_EVENT, "clock",
-                    message = NoZoneDateTime.now().toDateTimeString(Language.CSV).substring(11, 19)))
-            }
-            val timer = Timer(::update)
+    /**
+     * This is to handle the time update of the clock.
+     */
+    override suspend fun onCronMoment() {
+        Platform.runLater {
+            timeProperty.value = NoZoneDateTime.now().toDateTimeString(Language.CSV).substring(11, 19)
         }
     }
 

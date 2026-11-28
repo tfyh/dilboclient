@@ -10,9 +10,9 @@ object ListConditions: ListConditionsIF {
         return when (listName) {
             "logbook" -> mapOf(
                 "sports_year_start" to
-                        Formatter.format(DilboSettings.getInstance().sportsYearStart(),
+                        Formatter.format(DilboSettings.singleton().sportsYearStart(),
                             ParserName.DATE, Language.CSV),
-                "logbookname" to DilboSettings.getInstance().currentLogbook())
+                "logbookname" to DilboSettings.singleton().currentLogbook())
             else -> mapOf()
         }
     }

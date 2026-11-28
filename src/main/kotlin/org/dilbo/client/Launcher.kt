@@ -20,7 +20,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import org.dilbo.core.EventHandler
+import org.dilbo.core.ApiEventHandler
 import org.dilbo.core.FormHandler
 import org.dilbo.core.ListConditions
 import org.dilbo.core.UIProviderFactory
@@ -33,9 +33,9 @@ import org.tfyh.data.Config
 import org.tfyh.data.DataBase
 import org.tfyh.data.Formatter
 import org.tfyh.jfx.design.AppColours
+import org.tfyh.jfx.design.AppFonts
 
 val logger = Logger("app")
-var urlCheck = -1
 private val httpClient = HttpClient()
 
 /**
@@ -44,12 +44,12 @@ private val httpClient = HttpClient()
 suspend fun main() {
     // load the configuration. Because this involves resource reading, it must be executed asynchronously.
     withContext(Dispatchers.Default) {
-        val config = Config.getInstance()
-        val localCache = LocalCache.getInstance()
+        val config = Config.singleton()
+        val localCache = LocalCache.singleton()
 
-        // FOR TESTING PURPOSES ONLY
+        // TODO FOR TESTING PURPOSES ONLY
         localCache.clear()
-        // FOR TESTING PURPOSES ONLY
+        // TODO FOR TESTING PURPOSES ONLY
 
         config.setLocalCache(localCache)
         config.localFilePath = localCache.init()
@@ -57,44 +57,44 @@ suspend fun main() {
         try {
             // load the configuration
             if (!config.ready())
-                config.load(ResProvider.getSingleton())
+                config.load(ResProvider.singleton())
             Formatter.useSeconds = false
+            logger.log(LoggerSeverity.INFO, "Launcher.kt", "Configuration loaded.")
 
             // initialise the resource provider and UI provider factory
-            val resProvider = ResProvider.getSingleton()
+            val resProvider = ResProvider.singleton()
             resProvider.initDrawablesAndFonts()
-            logger.log(LoggerSeverity.DEBUG, "Launcher.kt", "Resources loaded.")
+            logger.log(LoggerSeverity.INFO, "Launcher.kt", "Resources loaded.")
             AppColours.load() // from configuration
-            UIProviderFactory.setHttpClient(httpClient)
+            val fontZoom = config.getItem(".theme.typography.zoom").value()
+            AppFonts.load(ResProvider.singleton(), if ((fontZoom is Double) && (fontZoom > 0.3)) fontZoom else 1.0)
+            logger.log(LoggerSeverity.INFO, "Launcher.kt", "Design loaded.")
 
             // instantiate the database singleton
-            DataBase.getInstance().apply {
-                setLocalCache(localCache)  // the storage location
-                setListConditionsIF(ListConditions)  // the object to get list parameters from
-                setEventListener(EventHandler.getSingleton())  // to handle data change events
-                load(true)  // read the locally available data
-            }
+            val db = DataBase.singleton()
+            db.setLocalCache(localCache)  // the storage location
+            db.setListConditionsIF(ListConditions)  // the object to get list parameters from
+            val loaded = db.load(true)  // read the locally available data
+            logger.log(LoggerSeverity.INFO, "Launcher.kt", "Database cache loaded tables: $loaded")
 
-            // initialise event management
-            EventHandler.getSingleton()
-
-            // instantiate the API handler singleton and add the event handler
-            val apiHandler = ApiHandler.getInstance().apply {
-                setLocalCache(localCache)
-            }
-            logger.log(LoggerSeverity.INFO, "App()", "API initialised")
+            // initialise API
+            ApiEventHandler.singleton()
+            ApiHandler.singleton().setLocalCache(localCache)
+            ApiHandler.singleton().setHttpClient(httpClient)
+            logger.log(LoggerSeverity.INFO, "Launcher.kt", "API initialised")
 
             // instantiate the form handler singleton and add the http client for direct posts
-            FormHandler.getInstance().setHttpClient(httpClient)
+            UIProviderFactory.setHttpClient(httpClient)
+            FormHandler.singleton().setHttpClient(httpClient)
+            logger.log(LoggerSeverity.INFO, "Launcher.kt", "Application preparation completed.")
 
-            // try to connect on stored session credentials
-            if (!apiHandler.isConnected()) {
-                apiHandler.setHttpClient(httpClient)
-                urlCheck = apiHandler.connect()
-            } else
-                urlCheck = apiHandler.getConnectionStatus()
-
-            Application.launch(Main::class.java)
+            // launch the Application. Note: This will not return after Main.start() has completed.
+            try {
+                Application.launch(Main::class.java)
+            } catch (e: Exception) {
+                logger.log(LoggerSeverity.ERROR, "Launcher.kt",
+                    "Exception at the application to level: ${e.cause}: ${e.message}.\nStackTrace: ${e.stackTrace}")
+            }
 
         } catch (e: Exception) {
             if (e is CancellationException) {

@@ -20,26 +20,21 @@ import javafx.scene.Cursor
 import javafx.scene.control.Tooltip
 import javafx.scene.image.Image
 import javafx.scene.image.ImageView
-import javafx.scene.layout.Background
-import javafx.scene.layout.BackgroundFill
-import javafx.scene.layout.Border
-import javafx.scene.layout.BorderStroke
-import javafx.scene.layout.BorderStrokeStyle
-import javafx.scene.layout.BorderWidths
-import javafx.scene.layout.CornerRadii
-import javafx.scene.layout.HBox
-import javafx.scene.layout.Pane
-import javafx.scene.layout.StackPane
-import javafx.scene.layout.VBox
+import javafx.scene.layout.*
+import org.dilbo.core.FormHandler
+import org.dilbo.core.UIProviderFactory
+import org.tfyh.control.Event
 import org.tfyh.control.EventHandlerIF
-import org.tfyh.control.EventHandlerIF.EventType
+import org.tfyh.control.EventType
 import org.tfyh.data.Item
 import org.tfyh.jfx.design.AppColours
 import org.tfyh.jfx.design.AppDimensions
-import org.tfyh.jfx.ui.Looper
+import org.tfyh.jfx.design.AppFonts
 import org.tfyh.jfx.ui.Sector
 import org.tfyh.jfx.ui.UIProviderIF
 import org.tfyh.jfx.ui.ViewBuilder
+import org.tfyh.jfx.ui.appLabel
+import org.tfyh.util.I18n
 import org.tfyh.util.ResProviderIF
 import org.tfyh.util.User
 import java.io.ByteArrayInputStream
@@ -57,9 +52,6 @@ class Menu(val item: Item, val dimensions: ViewBuilder.Dimensions, val resProvid
     private var selectedOption = ""
     private var uid = ""
 
-    init {
-        ViewBuilder.getInstance().registerHandler(this, EventType.API_EVENT)
-    }
     // MENU ITEMS
     // ==========
     data class MenuOption (
@@ -69,8 +61,8 @@ class Menu(val item: Item, val dimensions: ViewBuilder.Dimensions, val resProvid
         val icon: Image =
             Image(ByteArrayInputStream(resProvider.getDrawable("menu_" + item.name() + ".png")))
         val permissions = item.nodeReadPermissions()
-        fun isAllowedMenuItem(): Boolean = User.getInstance().isAllowedItem(permissions)
-        fun isHiddenMenuItem(): Boolean = User.getInstance().isHiddenItem(permissions)
+        fun isAllowedMenuItem(): Boolean = User.singleton().isAllowedItem(permissions)
+        fun isHiddenMenuItem(): Boolean = User.singleton().isHiddenItem(permissions)
     }
 
     /**
@@ -83,8 +75,9 @@ class Menu(val item: Item, val dimensions: ViewBuilder.Dimensions, val resProvid
     fun setSelectedOption(selectedOption: String) {
         this.selectedOption = selectedOption
     }
+
     override fun build(): Pane {
-        val user = User.getInstance()
+        val user = User.singleton()
         menuOptions.clear()
         for (menuItem in this@Menu.item.getChildren()) {
             val permissionsString: String = menuItem.nodeReadPermissions()
@@ -113,15 +106,12 @@ class Menu(val item: Item, val dimensions: ViewBuilder.Dimensions, val resProvid
                         background = menuBackground
                         if (menuOptionName != selectedOption) {
                             cursor = Cursor.HAND
-                            setOnMouseEntered { background = menuBackgroundHover }
-                            setOnMouseExited { background = menuBackground }
-                            setOnMouseClicked {
-                                Looper.getSingleton().append(
-                                    EventHandlerIF.Event(
-                                        EventType.MENU_EVENT,
-                                        menuOption.item.name(), uid, menuOption.item
-                                    )
-                                )
+                            onMouseEntered = { background = menuBackgroundHover }
+                            onMouseExited = { background = menuBackground }
+                            onMouseClicked = {
+                                val floatingEvent = Event(id = -1, type = EventType.MENU_EVENT, name = menuOption.item.name(),
+                                    uid = uid, sourceItem = menuOption.item)
+                                handleMenuEvent(floatingEvent)
                             }
                         } else {
                             background = menuBackgroundHover
@@ -133,18 +123,50 @@ class Menu(val item: Item, val dimensions: ViewBuilder.Dimensions, val resProvid
         }
         val menuPane = if (horizontal) HBox(*menuIcons.toTypedArray()).apply { alignment = Pos.CENTER }
                        else VBox(*menuIcons.toTypedArray()).apply { alignment = Pos.CENTER }
-        isDisplayedOn = menuPane
         return menuPane.apply { background = Sector.sectorBackground }
     }
 
-    override var isDisplayedOn: Pane? = null
-        get() = field // Access the backing field
-        set(value) { field = value } // Modify the backing field
+    fun handleMenuEvent(event: Event): Boolean {
+        val permissionString = if (event.sourceItem.isValid())
+                                   event.sourceItem.nodeReadPermissions()
+                               else
+                                   item.getChild(event.name)?.nodeReadPermissions() ?: ""
+        val isAllowedAction = User.singleton().isAllowedItem(permissionString)
+        if (isAllowedAction) {
+            val formHandler = FormHandler.singleton()
+            when (event.name) {
+                // forms (menu actions)
+                "enterTrip" -> formHandler.enterTrip(event)
+                "endTrip" -> formHandler.endTrip(event)
+                "editTrip" -> formHandler.editTrip(event)
+                "cancelTrip" -> formHandler.cancelTrip(event)
+                "reportDamage" -> formHandler.reportDamage(event)
+                "requestReservation" -> formHandler.requestReservation(event)
+                "sendMessage" -> formHandler.sendMessage(event)
+                "displayDetails" -> UIProviderFactory.displayDetails(event)
+                "displayRanking" -> UIProviderFactory.displayRanking(event)
+                "editPreferences" -> formHandler.editPreferences(event)
+            }
+            return true
+        }
+        else {
+            ViewBuilder.singleton().show(ViewBuilder.StageType.MESSAGE,
+                VBox(AppDimensions.REGULAR_SPACING,
+                    appLabel(contents = I18n.singleton().t("QJrL6O|Forbidden"),
+                        item = event.sourceItem, font = AppFonts.h3),
+                    appLabel(contents = I18n.singleton().t("Q9FnS3|I°m afraid action °%1° i...", event.name),
+                        item = event.sourceItem, font = AppFonts.p)))
+            return false
+        }
+    }
 
-    override fun handleEvent(event: EventHandlerIF.Event): Boolean {
+    override fun handleEvent(event: Event): Boolean {
         if ((event.type == EventType.API_EVENT) &&
-            ((event.name == "sessionStarted") or (event.name  == "userChanged"))) {
+            (event.name == "sessionStarted")) {
             host?.update()
+            return true
+        } else if (event.type == EventType.MENU_EVENT) {
+            handleMenuEvent(event)
             return true
         }
         return false

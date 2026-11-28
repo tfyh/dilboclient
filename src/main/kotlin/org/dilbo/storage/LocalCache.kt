@@ -22,19 +22,20 @@
 package org.dilbo.storage
 
 import org.tfyh.data.LocalCacheIF
+import java.io.File
 
 class LocalCache private constructor() : LocalCacheIF {
     val items = mutableMapOf<String, String>()
     companion object {
         private val instance: LocalCache = LocalCache()
-        fun getInstance() = instance
+        fun singleton() = instance
     }
     override fun getItem(key: String) : String = items[key] ?: ""
     override fun setItem(key: String, value: String) { items[key] = value}
     override fun removeItem(key: String) { items.remove(key) }
     override fun clear() { items.clear() }
     override fun keys(): MutableSet<String> = items.keys
-    override fun init(): String = "java file location tbd."
+    override fun init(): String = File(".").canonicalPath ?: "unknown"
     override fun localhostUrl(): String {
         // this replaces the localhost for emulators
         // TODO("Not yet (or better: no more) implemented")

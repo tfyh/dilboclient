@@ -21,14 +21,11 @@
 
 package org.dilbo.core
 
-import io.ktor.client.HttpClient
-import io.ktor.client.network.sockets.ConnectTimeoutException
-import io.ktor.client.network.sockets.SocketTimeoutException
-import io.ktor.client.plugins.HttpRequestTimeoutException
-import io.ktor.client.request.forms.submitForm
-import io.ktor.http.Parameters
-import io.ktor.http.parameters
-import javafx.application.Platform
+import io.ktor.client.*
+import io.ktor.client.network.sockets.*
+import io.ktor.client.plugins.*
+import io.ktor.client.request.forms.*
+import io.ktor.http.*
 import javafx.scene.layout.HBox
 import javafx.scene.layout.Pane
 import kotlinx.coroutines.CancellationException
@@ -38,24 +35,27 @@ import kotlinx.coroutines.runBlocking
 import org.dilbo.storage.ResProvider
 import org.dilbo.uiProvider.Menu
 import org.tfyh.api.ApiHandler
-import org.tfyh.control.EventHandlerIF
+import org.tfyh.control.Event
 import org.tfyh.control.Logger
 import org.tfyh.control.LoggerSeverity
 import org.tfyh.data.*
 import org.tfyh.jfx.design.AppDimensions
+import org.tfyh.control.EventQueue
+import org.tfyh.control.EventType
 import org.tfyh.jfx.ui.Form
 import org.tfyh.jfx.ui.FormField
-import org.tfyh.jfx.ui.Looper
+import org.tfyh.jfx.ui.StyledText
 import org.tfyh.jfx.ui.ViewBuilder
+import org.tfyh.jfx.ui.ViewBuilder.StageType
 import org.tfyh.util.I18n
 import org.tfyh.util.Language
 import org.tfyh.util.User
 import kotlin.time.Clock
 
-class FormHandler private constructor(): EventHandlerIF {
+class FormHandler private constructor() {
 
-    val config = Config.getInstance()
-    val i18n = I18n.getInstance()
+    val config = Config.singleton()
+    val i18n = I18n.singleton()
     val logger = Logger("formHandler")
     private var lang = config.language()
     private var recordItem: Item = config.invalidItem
@@ -71,8 +71,8 @@ class FormHandler private constructor(): EventHandlerIF {
 
     companion object {
         private val instance = FormHandler()
-        fun getInstance() = instance
-        fun getModalDimensions() = ViewBuilder.getInstance().getModalMaxDimensions(ViewBuilder.modalSizing)
+        fun singleton() = instance
+        fun getFormStageDimensions() = ViewBuilder.singleton().getStageDimensions(StageType.FORM)
     }
 
     fun setHttpClient(httpClient: HttpClient) { this.httpClient = httpClient }
@@ -83,9 +83,9 @@ class FormHandler private constructor(): EventHandlerIF {
     /**
      * Set the event context by retrieving the last event's uid from the event handler
      */
-    private fun setEventContext(event: EventHandlerIF.Event) {
+    private fun setEventContext(event: Event) {
         eventUid = event.uid
-        val db = DataBase.getInstance()
+        val db = DataBase.singleton()
         val row = db.findByUid(event.uid)
         if (row.isNotEmpty()) {
             val tableRecord = config.getItem(".tables.${db.tableOfFindBy()}")
@@ -103,12 +103,12 @@ class FormHandler private constructor(): EventHandlerIF {
      * and workbook.
      */
     private fun getMaxNumber(tableName: String): Int {
-        val db = DataBase.getInstance()
+        val db = DataBase.singleton()
         val where =
             if (tableName.contains("book"))
                 Table.Selector(if (tableName == "workbook") "date" else  "start",
                     Table.Comparison.GREATER_OR_EQUAL,
-                    DilboSettings.getInstance().sportsYearStart()
+                    DilboSettings.singleton().sportsYearStart()
                 )
             else null
         val maxNumberRecords = db.select(tableName, where, 1, "-number")
@@ -118,7 +118,7 @@ class FormHandler private constructor(): EventHandlerIF {
      * Add the close form event and hide the form
      */
     private fun hideForm() {
-        Platform.runLater { ViewBuilder.getInstance().hideModal() }
+        ViewBuilder.singleton().hide(StageType.FORM)
     }
 
     /**
@@ -154,14 +154,13 @@ class FormHandler private constructor(): EventHandlerIF {
      * Compose the left hand context menu for the form.
      */
     private fun menuItemSet(menuOptions: Array<String>, selectedOption: String): Pane {
-        val modalDimensions = ViewBuilder.getInstance().getModalMaxDimensions(ViewBuilder.modalSizing)
-        val menu = Menu(Config.getInstance().getItem(".access.menus.client"),
+        val modalDimensions = getFormStageDimensions()
+        val menu = Menu(Config.singleton().getItem(".access.menus.client"),
             ViewBuilder.Dimensions((modalDimensions.widthPx * 0.1).toInt(),modalDimensions.heightPx),
-            ResProvider.getSingleton(), null)
+            ResProvider.singleton(), null)
         menu.limitTo(menuOptions)
         menu.setHorizontal(false)
         menu.setUid(eventUid)
-        ViewBuilder.getInstance().registerHandler(menu, EventHandlerIF.EventType.MENU_EVENT)
         menu.setSelectedOption(selectedOption)
         return menu.build()
     }
@@ -175,37 +174,32 @@ class FormHandler private constructor(): EventHandlerIF {
             menuItemSet(menuOptions, menuOptions.first()), form.build()).apply {
             prefWidth = form.widthPx * 1.1
         }
-        isDisplayedOn = formPane
         return formPane
     }
 
     // ============
     // TEXT EDITING
     // ============
-    fun suggestTextDo(event: EventHandlerIF.Event) {
+    fun suggestText(event: Event) {
         // initialise form
         recordItem = config.invalidItem
         formDefinition = "R;~defaultText;\nR;suggestedTranslation;\nr;submit;"
-        val doneEvent = event.clone(name = "suggestTextDone")
-        form = Form(recordItem, formDefinition, ViewBuilder.Dimensions(500, 500))
-            { Looper.getSingleton().append(doneEvent) }
+        form = Form(recordItem, formDefinition,
+            ViewBuilder.singleton().getStageDimensions(StageType.SUGGEST_TEXT))
+            { suggestTextDone(event) }
         form.formHeadline = i18n.t("Please suggest a different translation")
         form.init()
         form.presetWithStrings(mapOf(
-            "defaultText" to I18n.getInstance().tDefault(event.sourceItem.labelToken() + "|"),
-            "suggestedTranslation" to I18n.getInstance().t(event.sourceItem.labelToken() + "|")), true)
+            "defaultText" to I18n.singleton().tDefault(event.sourceItem.labelToken() + "|"),
+            "suggestedTranslation" to I18n.singleton().t(event.sourceItem.labelToken() + "|")), true)
         // show form
-        ViewBuilder.getInstance().showEditDialogue(form.build().apply {
-            prefWidth = form.widthPx.toDouble()
-            maxWidth = form.widthPx.toDouble()
-            minWidth = form.widthPx.toDouble()
-        })
+        ViewBuilder.singleton().show(StageType.SUGGEST_TEXT, form.build())
     }
 
-    fun suggestTextDone(event: EventHandlerIF.Event) {
+    fun suggestTextDone(event: Event) {
         // first validate the form
-        if (form.validate(event.clone(name = "noRedoForTextSuggestion")) {}) {
-            hideForm()
+        if (form.validate(event.appendCloneToQueue(newName = "noRedoForTextSuggestion")) {}) {
+            ViewBuilder.singleton().hide(StageType.SUGGEST_TEXT)
             val token = event.sourceItem.labelToken()
             val language = config.language()
             val suggested = form.inputFields["suggestedTranslation"]?.entered?.value ?: ""
@@ -228,7 +222,9 @@ class FormHandler private constructor(): EventHandlerIF {
                         (e is SocketTimeoutException)) {
                         val msg = "$postURL: Connection failed, translation suggestion not saved."
                         logger.log(LoggerSeverity.ERROR,"FormHandler.suggestTextDone()", msg)
-                        ViewBuilder.getInstance().showDialogue(msg)
+                        ViewBuilder.singleton().show(
+                            StageType.MESSAGE,
+                            StyledText.toAnnotatedString(msg))
                     }
                     null
                 }
@@ -236,11 +232,13 @@ class FormHandler private constructor(): EventHandlerIF {
             if ((response != null) && (response.status.value >= 300)) {
                 val msg = "$postURL: Connection error $response, translation suggestion not saved."
                 logger.log(LoggerSeverity.ERROR, "FormHandler.suggestTextDone()", msg)
-                ViewBuilder.getInstance().showDialogue(msg)
+                ViewBuilder.singleton().show(StageType.MESSAGE,
+                    StyledText.toAnnotatedString(msg))
             } else {
                 val msg = "Translation suggestion saved."
                 logger.log(LoggerSeverity.INFO, "FormHandler.suggestTextDone()", msg)
-                ViewBuilder.getInstance().showDialogue(msg)
+                ViewBuilder.singleton().show(StageType.MESSAGE,
+                    StyledText.toAnnotatedString(msg))
             }
         }
     }
@@ -248,61 +246,42 @@ class FormHandler private constructor(): EventHandlerIF {
     // ==========
     // USER LOGIN
     // ==========
-    fun loginDo(event: EventHandlerIF.Event, firstTime: Boolean = false, previousErrors: String = "") {
-        if (firstTime) {
-            // initialise form
-            recordItem = config.invalidItem
-            formDefinition = "R;*account;\nr;*password;\nR;submit;log in"
-            if (!ApiHandler.getInstance().isConnected())
-                formDefinition = "R;url;\n$formDefinition"
-            val doneEvent = event.clone(name = event.name + "ne")   // for login: loginDo => loginDone
-            form = Form(recordItem, formDefinition,
-                ViewBuilder.Dimensions(500, 500))
-                    { Looper.getSingleton().append(doneEvent) }
-            form.formHeadline = i18n.t("pWT7jB|Please log in")
-            form.init()
-            form.presetWithStrings(mapOf(
-                "url" to "http://localhost",
-                "account" to "1142"), true)
-            ApiHandler.getInstance().setUrl("http://localhost")
-        }
+    fun login(event: Event) {
+        // initialise form
+        recordItem = config.invalidItem
+        formDefinition = "R;url;\nR;*account;\nr;*password;\nR;submit;log in"
+        form = Form(recordItem, formDefinition,
+            ViewBuilder.singleton().getStageDimensions(StageType.LOGIN_PROMPT))
+            { loginDone(event) }
+        form.formHeadline = i18n.t("pWT7jB|Please log in")
+        form.init()
+        form.presetWithStrings(mapOf(
+            "url" to "http://localhost",
+            "account" to "1142"), true)
+        ApiHandler.singleton().setServerUrl("http://localhost")
         // show form
-        if ((event.type == EventHandlerIF.EventType.API_EVENT) &&
-            previousErrors.isNotEmpty()) // previous errors were provided by the API, after successful form validation.
-            form.previousErrors = previousErrors
-        ViewBuilder.getInstance().showModal(form.build().apply {
-            prefWidth = form.widthPx.toDouble()
-            maxWidth = form.widthPx.toDouble()
-            minWidth = form.widthPx.toDouble()
-        })
+        form.previousErrors = event.message
+        ViewBuilder.singleton().show(StageType.LOGIN_PROMPT, form.build())
     }
 
-    fun loginDone(event: EventHandlerIF.Event) {
+    fun loginDone(event: Event) {
         // first validate the form
-        if (form.validate(
-                event.clone(name = event.name.replace("Done", "Do")),
-                ::loginDo)) {
-            hideForm()
+        if (form.validate(event, ::login)) {
             // validation was successful. Hide form
-            val apiHandler = ApiHandler.getInstance()
+            ViewBuilder.singleton().hideLogin()
+            val apiHandler = ApiHandler.singleton()
             val serverUrl =
-                if (apiHandler.isConnected()) apiHandler.getUrl()
-                else form.inputFields["url"]?.entered?.value ?: ""
+                (form.inputFields["url"]?.entered?.value ?: "").ifEmpty { form.inputFields["url"]?.preset ?: "" }
             val userId =
                 try { form.inputFields["account"]?.entered?.value?.toInt() ?: -1 }
                 catch (_: Exception) { -1 }
+            val password = form.inputFields["password"]?.entered?.value ?: ""
             if (userId < 1) {
-                val redoEvent = event.clone(name = "loginDo")
-                loginDo(redoEvent, false, I18n.getInstance().t("Please use a numeric user id"))
-            } else {
-                if (serverUrl.isNotEmpty()) apiHandler.setUrl(serverUrl)
-                apiHandler.setCredentials(userId, form.inputFields["password"]?.entered?.value ?: "")
-                hideForm()
-                // TODO: what was the loginRetryActive flag meant for?
-                if (apiHandler.loginRetryActive)
-                    apiHandler.loginRetryActive = false
-                else
-                    apiHandler.start()
+                login(event.appendCloneToQueue(newMessage = I18n.singleton().t("Please use a numeric user id")))
+            } else if (password.isNotEmpty()) {
+                if (serverUrl.isNotEmpty()) apiHandler.setServerUrl(serverUrl)
+                apiHandler.setCredentials(userId, password)
+                EventQueue.append(EventType.SUBMIT_EVENT, "loginDone")
             }
         } else {
             // do nothing on invalid entries or no change. At least the password field must have changed.
@@ -312,12 +291,8 @@ class FormHandler private constructor(): EventHandlerIF {
     // ================
     // USER PREFERENCES
     // ================
-    fun editPreferencesDo(event: EventHandlerIF.Event) {
-        event.clone(name = event.name + "Done")
-        // TODO
-    }
-    fun editPreferencesDone(event: EventHandlerIF.Event) {
-        event.clone(name = event.name.replace("Done", ""))
+    fun editPreferences(event: Event) {
+        event.appendCloneToQueue(newName = event.name + "Done")
         // TODO
     }
 
@@ -325,7 +300,7 @@ class FormHandler private constructor(): EventHandlerIF {
     // ============
     // ASSET DAMAGE
     // ============
-    fun reportDamageDo(event: EventHandlerIF.Event) {
+    fun reportDamage(event: Event) {
         setEventContext(event)
         // initialise form
         recordItem = config.getItem(".tables.damages")
@@ -335,15 +310,14 @@ class FormHandler private constructor(): EventHandlerIF {
                 "R;logbook_text;\n" +
                 "R;description;\n" +
                 "R;submit,;"
-        val doneEvent = event.clone(name = event.name + "Done")
-        form = Form(recordItem, formDefinition, getModalDimensions())
-            { Looper.getSingleton().append(doneEvent) }
+        form = Form(recordItem, formDefinition, getFormStageDimensions())
+            { if (form.validate(event, ::reportDamage)) submit(true) }
         form.formHeadline = i18n.t("ln94nL|Please enter the damage ...")
         form.init()
         // prepare presets
         val presets: MutableMap<String, String> = mutableMapOf()
-        val user = User.getInstance()
-        val indices = Indices.getInstance()
+        val user = User.singleton()
+        val indices = Indices.singleton()
         presets["number"] = "" + (getMaxNumber("damages") + 1)
         if (user.role() != "bths")
             presets["reported_by"] = indices.getNameForUuid(user.uuid())
@@ -365,22 +339,13 @@ class FormHandler private constructor(): EventHandlerIF {
                 "assets" -> formAndMenu(arrayOf("reportDamage", "requestReservation", "enterTrip"))
                 else -> formAndMenu(arrayOf("reportDamage"))
             }
-        ViewBuilder.getInstance().showModal(modalContent)
-    }
-
-    fun reportDamageDone(event: EventHandlerIF.Event) {
-        if (form.validate(
-                event.clone(name = event.name.replace("Done", "")),
-                ::reportDamageDo)) {
-            hideForm()
-            form.submit()
-        }
+        ViewBuilder.singleton().show(StageType.FORM, modalContent)
     }
 
     // =================
     // ASSET RESERVATION
     // =================
-    fun requestReservationDo(event: EventHandlerIF.Event) {
+    fun requestReservation(event: Event) {
         setEventContext(event)
         // initialise form
         recordItem = config.getItem(".tables.reservations")
@@ -389,16 +354,15 @@ class FormHandler private constructor(): EventHandlerIF {
                 "r;reason;\n" +
                 "R;asset_uuid,person_uuid;\n" +
                 "R;submit,;"
-        val doneEvent = event.clone(name = event.name + "Done")
-        form = Form(recordItem, formDefinition, getModalDimensions())
-            { Looper.getSingleton().append(doneEvent) }
+        form = Form(recordItem, formDefinition, getFormStageDimensions())
+            { if (form.validate(event, ::requestReservation)) submit(true) }
         form.formHeadline = i18n.t("fIFMck|Please enter your reserv...")
         form.init()
         // prepare presets
         val presets: MutableMap<String, String> = mutableMapOf()
         presets["number"] = "" + (getMaxNumber("reservations") + 1)
-        val user = User.getInstance()
-        val indices = Indices.getInstance()
+        val user = User.singleton()
+        val indices = Indices.singleton()
         if (user.role() != "bths")
             presets["contact"] = indices.getNameForUuid(user.uuid())
         if ((eventTableName == "assets") || (eventTableName == "logbook")  || (eventTableName == "damages")) {
@@ -410,22 +374,13 @@ class FormHandler private constructor(): EventHandlerIF {
             if (eventTableName == "assets")
                 formAndMenu(arrayOf("requestReservation", "enterTrip", "reportDamage"))
             else formAndMenu(arrayOf("requestReservation"))
-        ViewBuilder.getInstance().showModal(modalContent)
-    }
-
-    fun requestReservationDone(event: EventHandlerIF.Event) {
-        if (form.validate(
-                event.clone(name = event.name.replace("Done", "")),
-                ::requestReservationDo)) {
-            hideForm()
-            form.submit()
-        }
+        ViewBuilder.singleton().show(StageType.FORM, modalContent)
     }
 
     // ===============
     // MESSAGE SENDING
     // ===============
-    fun sendMessageDo(event: EventHandlerIF.Event) {
+    fun sendMessage(event: Event) {
         setEventContext(event)
         // initialise form
         recordItem = config.getItem(".tables.messages")
@@ -435,9 +390,8 @@ class FormHandler private constructor(): EventHandlerIF {
                 "R;*subject;\n" +
                 "r;body;\n" +
                 "R;submit,;"
-        val doneEvent = event.clone(name = event.name + "Done")
-        form = Form(recordItem, formDefinition, getModalDimensions())
-            { Looper.getSingleton().append(doneEvent) }
+        form = Form(recordItem, formDefinition, getFormStageDimensions())
+            { if (form.validate(event, ::sendMessage)) submit(true) }
         form.formHeadline = i18n.t("M8hzhW|Please provide your mess...")
         form.init()
 
@@ -445,8 +399,8 @@ class FormHandler private constructor(): EventHandlerIF {
         val presets: MutableMap<String, String> = mutableMapOf()
         presets["sent_on"] = NoZoneDateTime.now().dateTimeCleansed
         presets["number"] = "" + (getMaxNumber("messages") + 1)
-        val user = User.getInstance()
-        val indices = Indices.getInstance()
+        val user = User.singleton()
+        val indices = Indices.singleton()
         if (user.role() != "bths")
             presets["sent_from"] = indices.getNameForUuid(user.uuid())
 
@@ -460,24 +414,15 @@ class FormHandler private constructor(): EventHandlerIF {
         form.presetWithStrings(presets)
         // show form
         val modalContent = formAndMenu(arrayOf("sendMessage"))
-        ViewBuilder.getInstance().showModal(modalContent)
+        ViewBuilder.singleton().show(StageType.FORM, modalContent)
     }
 
-    fun sendMessageDone(event: EventHandlerIF.Event) {
-        if (form.validate(
-                event.clone(name = event.name.replace("Done", "")),
-                ::sendMessageDo)) {
-            hideForm()
-            form.submit()
-        }
-    }
-
-    // ==========
-    // TRIP START
-    // ==========
+    // =================
+    // TRIP FORM HELPERS
+    // =================
     private fun onBoatChange(boatName: String) {
         // get the boat record
-        val db = DataBase.getInstance()
+        val db = DataBase.singleton()
         val boatRecord = db.selectByName("assets", boatName)
         if (boatRecord.isEmpty())
             return
@@ -500,7 +445,7 @@ class FormHandler private constructor(): EventHandlerIF {
 
     private fun onDestinationChange(destinationName: String) {
         // get the destination record
-        val db = DataBase.getInstance()
+        val db = DataBase.singleton()
         val destinationRow = db.selectByName("destinations", destinationName)
         if (destinationRow.isEmpty())
             return
@@ -521,7 +466,23 @@ class FormHandler private constructor(): EventHandlerIF {
         distanceInput?.entered?.value = distance
     }
 
-    fun enterTripDo(event: EventHandlerIF.Event) {
+    private fun setBoatAndDestinationListeners() {
+        form.inputFields["asset_uuid"]?.addListener(
+            FormField.FormFieldListener(onFocusLost = {
+                onBoatChange(it)
+            })
+        )
+        form.inputFields["destination"]?.addListener(
+            FormField.FormFieldListener(onFocusLost = {
+                onDestinationChange(it)
+            })
+        )
+    }
+
+    // ==========
+    // TRIP START
+    // ==========
+    fun enterTrip(event: Event) {
         setEventContext(event)
         // initialise form
         recordItem = config.getItem(".tables.logbook")
@@ -534,9 +495,8 @@ class FormHandler private constructor(): EventHandlerIF {
                 "r;crew#7,crew#8,crew#9;\n" +
                 "R;comments;\n" +
                 "R;submit,;"
-        val doneEvent = event.clone(name = event.name + "Done")
-        form = Form(recordItem, formDefinition, getModalDimensions())
-            { Looper.getSingleton().append(doneEvent) }
+        form = Form(recordItem, formDefinition, getFormStageDimensions())
+            { joinCrewField(); if (form.validate(event, ::enterTrip)) submit(true) }
         form.formHeadline = i18n.t("Ozq6QO|Please enter your trip d...")
         form.init()
 
@@ -564,27 +524,17 @@ class FormHandler private constructor(): EventHandlerIF {
                 if (eventTableName == "assets")
                     formAndMenu(arrayOf("enterTrip", "reportDamage", "requestReservation"))
                 else formAndMenu(arrayOf("enterTrip"))
-        ViewBuilder.getInstance().showModal(modalContent.apply {
+        ViewBuilder.singleton().show(StageType.FORM, modalContent.apply {
             prefWidth = form.widthPx.toDouble()
         })
     }
 
-    fun enterTripDone(event: EventHandlerIF.Event) {
-        joinCrewField()
-        if (form.validate(
-                event.clone(name = event.name.replace("Done", "")),
-                ::enterTripDo)) {
-            hideForm()
-            form.submit()
-        }
-    }
-
-    // =========
+    // ========
     // TRIP END
-    // =========
-    fun endTripDo(event: EventHandlerIF.Event) {
+    // ========
+    fun endTrip(event: Event) {
         setEventContext(event)
-        if (eventTableName != "logbook")
+        if ((eventTableName != "logbook") || eventUid.isEmpty())
             return
         // initialise form
         recordItem = config.getItem(".tables.logbook")
@@ -597,9 +547,8 @@ class FormHandler private constructor(): EventHandlerIF {
                 "r;crew#7,crew#8,crew#9;\n" +
                 "r;comments;\n" +
                 "R;submit,;"
-        val doneEvent = event.clone(name = event.name + "Done")
-        form = Form(recordItem, formDefinition, getModalDimensions())
-            { Looper.getSingleton().append(doneEvent) }
+        form = Form(recordItem, formDefinition, getFormStageDimensions())
+            { joinCrewField(); if (form.validate(event, ::endTrip)) submit(false) }
         form.formHeadline = i18n.t("JUnXbB|Please check entries and...")
         form.init()
 
@@ -619,36 +568,13 @@ class FormHandler private constructor(): EventHandlerIF {
         onDestinationChange(presets["destination"] ?: "")
         val modalContent =
             formAndMenu(arrayOf("endTrip", "editTrip", "cancelTrip", "reportDamage"))
-        ViewBuilder.getInstance().showModal(modalContent)
-    }
-
-    fun endTripDone(event: EventHandlerIF.Event) {
-        joinCrewField()
-        if (form.validate(
-                event.clone(name = event.name.replace("Done", "")),
-                ::editTripDo)) {
-            hideForm()
-            form.submit(eventUid)
-        }
-    }
-
-    private fun setBoatAndDestinationListeners() {
-        form.inputFields["asset_uuid"]?.addListener(
-            FormField.FormFieldListener(onFocusLost = {
-                onBoatChange(it)
-            })
-        )
-        form.inputFields["destination"]?.addListener(
-            FormField.FormFieldListener(onFocusLost = {
-                onDestinationChange(it)
-            })
-        )
+        ViewBuilder.singleton().show(StageType.FORM, modalContent)
     }
 
     // =========
     // TRIP EDIT
     // =========
-    fun editTripDo(event: EventHandlerIF.Event) {
+    fun editTrip(event: Event) {
         setEventContext(event)
         if (eventTableName != "logbook")
             return
@@ -663,9 +589,8 @@ class FormHandler private constructor(): EventHandlerIF {
                 "r;crew#7,crew#8,crew#9;\n" +
                 "r;comments;\n" +
                 "R;submit,;"
-        val doneEvent = event.clone(name = event.name + "Done")
-        form = Form(recordItem, formDefinition, getModalDimensions())
-            { Looper.getSingleton().append(doneEvent) }
+        form = Form(recordItem, formDefinition, getFormStageDimensions())
+            { joinCrewField(); if (form.validate(event, ::editTrip)) submit(false) }
         form.formHeadline = i18n.t("rT119B|Please edit your trip de...")
         form.init()
 
@@ -681,32 +606,21 @@ class FormHandler private constructor(): EventHandlerIF {
         // show form
         val modalContent =
             formAndMenu(arrayOf("editTrip", "endTrip", "cancelTrip", "reportDamage"))
-        ViewBuilder.getInstance().showModal(modalContent)
-    }
-
-    fun editTripDone(event: EventHandlerIF.Event) {
-        joinCrewField()
-        if (form.validate(
-                event.clone(name = event.name.replace("Done", "")),
-                ::cancelTripDo)) {
-            hideForm()
-            form.submit(eventUid)
-        }
+        ViewBuilder.singleton().show(StageType.FORM, modalContent)
     }
 
     // ===========
     // TRIP CANCEL
     // ===========
-    fun cancelTripDo(event: EventHandlerIF.Event) {
+    fun cancelTrip(event: Event) {
         setEventContext(event)
         if (eventTableName != "logbook")
             return
         // initialise form
         recordItem = config.getItem(".tables.logbook")
         formDefinition = "R;!number,!asset_uuid;\nr;!start,!end;\nR;!destination,!distance;\nR;comments;\nR;submit;"
-        val doneEvent = event.clone(name = event.name + "Done")
-        form = Form(recordItem, formDefinition, getModalDimensions())
-            { Looper.getSingleton().append(doneEvent) }
+        form = Form(recordItem, formDefinition, getFormStageDimensions())
+            { if (form.validate(event, ::cancelTrip)) submit(false) }
         val tripDetails = eventRecord.recordToTemplate("full")
         form.formHeadline = i18n.t("CXoF90|Really delete trip:...", tripDetails)
         form.init()
@@ -716,31 +630,12 @@ class FormHandler private constructor(): EventHandlerIF {
         // show form
         val modalContent =
             formAndMenu(arrayOf("cancelTrip", "endTrip", "editTrip", "reportDamage"))
-        ViewBuilder.getInstance().showModal(modalContent)
+        ViewBuilder.singleton().show(StageType.FORM, modalContent)
     }
 
-    fun cancelTripDone(event: EventHandlerIF.Event) {
-        form.inputFields["destination"]?.entered?.value = I18n.getInstance().t("JUPSpF|Trip cancelled")
-        if (form.validate(
-                event.clone(name = event.name.replace("Done", "")),
-                ::cancelTripDo)) {
-            hideForm()
-            form.submit(eventUid)
-        }
+    private fun submit(insert: Boolean) {
+        hideForm()
+        form.submit(eventUid, insert)
     }
 
-    override var isDisplayedOn: Pane? = null
-        get() = field // Access the backing field
-        set(value) { field = value } // Modify the backing field
-
-    override fun handleEvent(event: EventHandlerIF.Event): Boolean {
-        if (event.type == EventHandlerIF.EventType.MENU_EVENT)
-            when (event.name) {
-                "loginDo" -> {
-                    loginDo(event, true)
-                    return true
-                }
-            }
-        return false
-    }
 }

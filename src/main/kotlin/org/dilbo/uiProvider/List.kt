@@ -20,22 +20,22 @@ import javafx.scene.image.Image
 import javafx.scene.layout.Pane
 import javafx.scene.layout.VBox
 import org.dilbo.core.AssetInfos
-import org.dilbo.core.EventHandler
 import org.dilbo.core.UIProviderFactory
 import org.dilbo.storage.ResProvider
+import org.tfyh.control.Event
 import org.tfyh.control.EventHandlerIF
-import org.tfyh.data.Config
-import org.tfyh.data.DataBase
-import org.tfyh.data.Item
-import org.tfyh.data.Table
+import org.tfyh.control.EventType
+import org.tfyh.control.EventQueue
+import org.tfyh.data.*
 import org.tfyh.jfx.design.AppColours
 import org.tfyh.jfx.design.AppDimensions
 import org.tfyh.jfx.design.AppFonts
-import org.tfyh.jfx.ui.ListItem
-import org.tfyh.jfx.ui.UIProviderIF
-import org.tfyh.jfx.ui.ViewBuilder
-import org.tfyh.jfx.ui.appLabel
+import org.tfyh.jfx.ui.*
 import java.io.ByteArrayInputStream
+import kotlin.Boolean
+import kotlin.Exception
+import kotlin.String
+import kotlin.apply
 import kotlin.collections.List
 import kotlin.collections.MutableList
 import kotlin.collections.MutableMap
@@ -50,6 +50,7 @@ import kotlin.collections.toMutableList
 import kotlin.collections.toTypedArray
 import kotlin.text.isNotEmpty
 import kotlin.text.split
+import kotlin.text.toDouble
 import kotlin.text.toInt
 
 /**
@@ -66,6 +67,7 @@ class List(val item: Item, val dimensions: ViewBuilder.Dimensions): UIProviderIF
         border = AppColours.borderNone()
         background = AppColours.backgroundTransparent()
     }
+
     private val scrollPane = ScrollPane(listPane).apply {
         border = AppColours.borderNone()
         background = AppColours.backgroundTransparent()
@@ -81,8 +83,6 @@ class List(val item: Item, val dimensions: ViewBuilder.Dimensions): UIProviderIF
         for (option in options)
             if (option.isNotEmpty())
                 optionsMap[option.split("=")[0]] = option.split("=")[1]
-        ViewBuilder.getInstance().registerHandler(this, EventHandlerIF.EventType.DATA_EVENT)
-        ViewBuilder.getInstance().registerHandler(this, EventHandlerIF.EventType.UI_EVENT)
     }
 
     override fun toString() = "List " + item.name() + "@" + item.path()
@@ -96,11 +96,12 @@ class List(val item: Item, val dimensions: ViewBuilder.Dimensions): UIProviderIF
         val template = item.getChild("template")?.valueStr() ?: return emptyList()
 
         // select the rows
-        val config = Config.getInstance()
-        val dbc = DataBase.getInstance()
+        val config = Config.singleton()
+        val dbc = DataBase.singleton()
         val selected = dbc.selectByMatch(tableName, optionsMap)
 
         // apply the asset status filter
+        val assetInfos = AssetInfos.singleton()
         val statusFilter = optionsMap["asset_status"] ?: // for the available/damaged boats list
                     (if (optionsMap["end"] == "") "onthewater" else "") // for the open trips list
         val filtered: MutableList<MutableMap<String, String>> =
@@ -108,7 +109,7 @@ class List(val item: Item, val dimensions: ViewBuilder.Dimensions): UIProviderIF
                 val buildIt = mutableListOf<MutableMap<String, String>>()
                 for (row in selected) {
                     val uuid = if (tableName == "assets") row["uuid"] else row["asset_uuid"]
-                    val assetInfo = AssetInfos.getInstance()[uuid]
+                    val assetInfo = assetInfos[uuid?.substring(0, 11) ?: ""]
                     if ((uuid != null) && (assetInfo.places >= 0)) {
                         row["places"] = assetInfo.places.toString()
                         when (statusFilter) {
@@ -147,48 +148,57 @@ class List(val item: Item, val dimensions: ViewBuilder.Dimensions): UIProviderIF
         val listElements = mutableListOf<ListItem>()
         val groupBy = optionsMap["groupBy"] ?: ""
         var lastGroup = ""
-        val resProvider = ResProvider.getSingleton()
+        val resProvider = ResProvider.singleton()
         val noneIcon =
             Image(ByteArrayInputStream(resProvider.getDrawable("none.png")))
+        val notSynchedIcon =
+            Image(ByteArrayInputStream(resProvider.getDrawable("record_not_synched.png")))
 
         var even = false
         var collapsedGroup = false
         for (element in sorted) {
             val elementUuid = if (tableName == "assets") element["uuid"] else element["asset_uuid"]
+            val elementShortUuid = elementUuid?.substring(0, 11) ?: ""
             val elementUid = element["uid"] ?: "?uid?"
+            val elementModified = (element["modified"] ?: "0").toDouble()
             val group = element[groupBy] ?: ""
+            // add grouping bar
             if (group != lastGroup) {
                 listElements.add(
-                    ListItem(group, noneIcon, group, item, EventHandler.getSingleton(),
-                        headerRow = true, evenRow = false)
+                    ListItem(group, noneIcon, group, item,
+                        headerRow = true, evenRow = false, endIcon = if (elementModified > 1.0) noneIcon else notSynchedIcon)
                 )
                 lastGroup = group
                 even = false
                 collapsedGroup = collapsed.contains(group)
             }
-            val icon = AssetInfos.getInstance()[elementUuid].iconResource
+            // add list element
+            val icon = AssetInfos.singleton()[elementShortUuid].iconResource
             if (!collapsedGroup)
                 listElements.add(
                     ListItem(elementUid, icon, UIProviderFactory.fill(template, element), this.item,
-                        EventHandler.getSingleton(), headerRow = false, evenRow = even)
+                         headerRow = false, evenRow = even,
+                        endIcon = if (elementModified > 0) noneIcon else notSynchedIcon)
             )
             even = !even
         }
         return listElements.toList()
     }
 
-    override var isDisplayedOn: Pane? = null
-        get() = field // Access the backing field
-        set(value) { field = value } // Modify the backing field
-
-    override fun handleEvent(event: EventHandlerIF.Event): Boolean {
-        if (event.type == EventHandlerIF.EventType.DATA_EVENT) {
-            if ((event.sourceItem.name() == tableName) || (event.name == "assetInfosRebuilt")) {
+    override fun handleEvent(event: Event): Boolean {
+        // Data change, either a backing table or the asset-information list
+        if (event.type == EventType.DATA_EVENT) {
+            if (
+                (event.sourceItem.name() == tableName) // usual case
+                || (event.name == "assetInfosRebuilt") // for open sessions
+                ) {
                 Platform.runLater { buildPane() }
                 return true
             }
-        } else if (event.type == EventHandlerIF.EventType.UI_EVENT) {
-            if ((event.sourceItem == item) && (event.name == "collapse")) {
+        }
+        // UI-event (click) is only relevant, if the source item is the item of this list
+        else if ((event.type == EventType.UI_EVENT) && (event.sourceItem == item)) {
+            if ((event.name == "collapse")) {
                 val group = event.uid
                 if (collapsed.indexOf(group) != -1)
                     collapsed.remove(group)
@@ -196,6 +206,23 @@ class List(val item: Item, val dimensions: ViewBuilder.Dimensions): UIProviderIF
                     collapsed.add(group)
                 build()
                 return true
+            } else {
+                // typically an event triggered by a list item
+                if (event.name == "click") {
+                    val indices = Indices.singleton()
+                    val tableName = indices.getTableForUid(event.uid)
+                    when (tableName) {
+                        "assets" -> EventQueue.append(type = EventType.MENU_EVENT, name = "enterTrip", uid = event.uid)
+                        "logbook" -> EventQueue.append(type = EventType.MENU_EVENT, name = "endTrip", uid = event.uid)
+                        // else includes by purpose damages and reservations
+                        else -> EventQueue.append(type = EventType.MENU_EVENT, name = "displayDetails", uid = event.uid)
+                    }
+                    return true
+                }
+                else { // rightClick
+                    UIProviderFactory.displayDetails(event)
+                    return true
+                }
             }
         }
         return false
@@ -214,7 +241,6 @@ class List(val item: Item, val dimensions: ViewBuilder.Dimensions): UIProviderIF
 
     override fun build(): Pane {
         buildPane()
-        isDisplayedOn = listPane
         return listView.apply {
             prefWidth = dimensions.widthPx.toDouble()
             border = AppColours.borderNone()
