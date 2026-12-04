@@ -30,17 +30,17 @@ import org.tfyh.data.Item
 import org.tfyh.jfx.design.AppColours
 import org.tfyh.jfx.design.AppDimensions
 import org.tfyh.jfx.design.AppFonts
+import org.tfyh.jfx.ui.AppLabel
 import org.tfyh.jfx.ui.Sector
 import org.tfyh.jfx.ui.UIProviderIF
 import org.tfyh.jfx.ui.ViewBuilder
-import org.tfyh.jfx.ui.appLabel
 import org.tfyh.util.I18n
 import org.tfyh.util.ResProviderIF
 import org.tfyh.util.User
 import java.io.ByteArrayInputStream
 
 
-class Menu(val item: Item, val dimensions: ViewBuilder.Dimensions, val resProvider: ResProviderIF,
+class Menu(override val item: Item, val dimensions: ViewBuilder.Dimensions, val resProvider: ResProviderIF,
            val host: Sector?): UIProviderIF, EventHandlerIF {
 
     private var limitedTo = arrayOf<String>()
@@ -59,7 +59,8 @@ class Menu(val item: Item, val dimensions: ViewBuilder.Dimensions, val resProvid
         private val resProvider: ResProviderIF
     ) {
         val icon: Image =
-            Image(ByteArrayInputStream(resProvider.getDrawable("menu_" + item.name() + ".png")))
+            Image(ByteArrayInputStream(resProvider.getDrawable(
+                "menu_" + item.parent().name() + "_"  + item.name() + ".png")))
         val permissions = item.nodeReadPermissions()
         fun isAllowedMenuItem(): Boolean = User.singleton().isAllowedItem(permissions)
         fun isHiddenMenuItem(): Boolean = User.singleton().isHiddenItem(permissions)
@@ -98,7 +99,9 @@ class Menu(val item: Item, val dimensions: ViewBuilder.Dimensions, val resProvid
                     fitWidth = hw
                     fitHeight = hw
                 }
-                val tooltip = Tooltip(menuOption.item.label() + " [" + menuOption.hashCode() + "]")
+                val tooltip = Tooltip(menuOption.item.label() + " [" + menuOption.item.description() + "]").apply {
+                    font = AppFonts.p
+                }
                 Tooltip.install(imageView, tooltip)
                 if (showOption) {
                     val menuIcon = StackPane(imageView).apply {
@@ -126,7 +129,63 @@ class Menu(val item: Item, val dimensions: ViewBuilder.Dimensions, val resProvid
         return menuPane.apply { background = Sector.sectorBackground }
     }
 
-    fun handleMenuEvent(event: Event): Boolean {
+    fun handleStatisticsMenuEvent(event: Event): Boolean {
+        val permissionString = if (event.sourceItem.isValid())
+            event.sourceItem.nodeReadPermissions()
+        else
+            item.getChild(event.name)?.nodeReadPermissions() ?: ""
+        val isAllowedAction = User.singleton().isAllowedItem(permissionString)
+        if (isAllowedAction) {
+            when (event.name) {
+                // forms (menu actions)
+                "person",
+                "boat",
+                "destination",
+                "water" -> UIProviderFactory.displayRanking(event)
+                else -> return false
+            }
+            return true
+        }
+        else {
+            ViewBuilder.singleton().show(ViewBuilder.StageType.MESSAGE,
+                VBox(AppDimensions.REGULAR_SPACING,
+                    AppLabel(I18n.singleton().t("QJrL6O|Forbidden"),
+                        event.sourceItem, AppFonts.h3.size),
+                    AppLabel(I18n.singleton().t("Q9FnS3|I°m afraid action °%1° i...", event.name),
+                        event.sourceItem)))
+            return false
+        }
+    }
+
+    fun handleListsMenuEvent(event: Event): Boolean {
+        val permissionString = if (event.sourceItem.isValid())
+            event.sourceItem.nodeReadPermissions()
+        else
+            item.getChild(event.name)?.nodeReadPermissions() ?: ""
+        val isAllowedAction = User.singleton().isAllowedItem(permissionString)
+        if (isAllowedAction) {
+            when (event.name) {
+                // forms (menu actions)
+                "trips",
+                "damages",
+                "reservations",
+                "messages" -> UIProviderFactory.displayList(event)
+                else -> return false
+            }
+            return true
+        }
+        else {
+            ViewBuilder.singleton().show(ViewBuilder.StageType.MESSAGE,
+                VBox(AppDimensions.REGULAR_SPACING,
+                    AppLabel(I18n.singleton().t("QJrL6O|Forbidden"),
+                        event.sourceItem, AppFonts.h3.size),
+                    AppLabel(I18n.singleton().t("Q9FnS3|I°m afraid action °%1° i...", event.name),
+                        event.sourceItem)))
+            return false
+        }
+    }
+
+    fun handleClientMenuEvent(event: Event): Boolean {
         val permissionString = if (event.sourceItem.isValid())
                                    event.sourceItem.nodeReadPermissions()
                                else
@@ -144,6 +203,7 @@ class Menu(val item: Item, val dimensions: ViewBuilder.Dimensions, val resProvid
                 "requestReservation" -> formHandler.requestReservation(event)
                 "sendMessage" -> formHandler.sendMessage(event)
                 "displayDetails" -> UIProviderFactory.displayDetails(event)
+                "displayList" -> UIProviderFactory.displayList(event)
                 "displayRanking" -> UIProviderFactory.displayRanking(event)
                 "editPreferences" -> formHandler.editPreferences(event)
             }
@@ -152,12 +212,26 @@ class Menu(val item: Item, val dimensions: ViewBuilder.Dimensions, val resProvid
         else {
             ViewBuilder.singleton().show(ViewBuilder.StageType.MESSAGE,
                 VBox(AppDimensions.REGULAR_SPACING,
-                    appLabel(contents = I18n.singleton().t("QJrL6O|Forbidden"),
-                        item = event.sourceItem, font = AppFonts.h3),
-                    appLabel(contents = I18n.singleton().t("Q9FnS3|I°m afraid action °%1° i...", event.name),
-                        item = event.sourceItem, font = AppFonts.p)))
+                    AppLabel(I18n.singleton().t("QJrL6O|Forbidden"),
+                        item = event.sourceItem, AppFonts.h3.size),
+                    AppLabel(
+                        I18n.singleton().t("Q9FnS3|I°m afraid action °%1° i...", event.name),
+                        item = event.sourceItem, AppFonts.p.size
+                    )
+                ))
             return false
         }
+    }
+
+    fun handleMenuEvent(event: Event): Boolean {
+        return if (!event.sourceItem.isValid() || (event.sourceItem.parent().name() == "client"))
+            handleClientMenuEvent(event)
+        else if (event.sourceItem.parent().name() == "statistics")
+            handleStatisticsMenuEvent(event)
+        else if (event.sourceItem.parent().name() == "lists")
+            handleListsMenuEvent(event)
+        else
+            false
     }
 
     override fun handleEvent(event: Event): Boolean {
@@ -166,8 +240,7 @@ class Menu(val item: Item, val dimensions: ViewBuilder.Dimensions, val resProvid
             host?.update()
             return true
         } else if (event.type == EventType.MENU_EVENT) {
-            handleMenuEvent(event)
-            return true
+            return handleMenuEvent(event)
         }
         return false
     }

@@ -14,20 +14,12 @@
 
 package org.dilbo.uiProvider
 
-import io.ktor.client.*
-import io.ktor.client.call.*
-import io.ktor.client.request.*
-import io.ktor.client.statement.*
 import javafx.geometry.Pos
 import javafx.scene.image.Image
 import javafx.scene.image.ImageView
 import javafx.scene.layout.Pane
 import javafx.scene.layout.StackPane
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import org.dilbo.storage.ResProvider
-import org.tfyh.api.ApiHandler
 import org.tfyh.data.Item
 import org.tfyh.jfx.design.AppDimensions
 import org.tfyh.jfx.ui.UIProviderIF
@@ -37,15 +29,13 @@ import java.io.ByteArrayInputStream
 /**
  * Provide an image loaded from the server. Used for tenant club logo asf.
  */
-class RemoteImage(val item: Item, val httpClient: HttpClient?, val dimensions: ViewBuilder.Dimensions): UIProviderIF, ImageView() {
-
-    // use the actual server URL, not the configured one. Maybe a manually entered URL on login.
-    val serverUrl = ApiHandler.singleton().getUrl()
+class ResourceImage(override val item: Item, val dimensions: ViewBuilder.Dimensions): UIProviderIF, ImageView() {
 
     override fun build(): Pane {
         val imageView = ImageView()
         val resProvider = ResProvider.singleton()
-        imageView.image = Image(ByteArrayInputStream(resProvider.getDrawable("none.png")))
+        val location = item.getChild("resources")?.value() ?: ""
+        imageView.image = Image(ByteArrayInputStream(resProvider.drawables[location]))
 
         imageView.apply {
             if ((image.width / dimensions.widthPx) < (image.height / dimensions.heightPx))
@@ -55,26 +45,7 @@ class RemoteImage(val item: Item, val httpClient: HttpClient?, val dimensions: V
         }
         val imagePane = StackPane(imageView).apply {
             alignment = Pos.CENTER
-            onMouseClicked = { e ->
-                if (!e.isControlDown) // controlDown click is used for debugging.
-                {
-                    // TODO
-                }
-            }
-        }
-
-        if (httpClient != null) {
-            CoroutineScope(Dispatchers.IO).launch {
-                var url = item.getChild("resources")?.valueStr()
-                if (url != null) {
-                    if (!url.startsWith("http")) url = serverUrl + url
-                    val httpResponse: HttpResponse = httpClient.get(url)
-                    if (httpResponse.status.value in 200..299) {
-                        val byteArrayBody: ByteArray = httpResponse.body()
-                        imageView.image = Image(ByteArrayInputStream(byteArrayBody))
-                    }
-                }
-            }
+            prefWidth = dimensions.widthPx.toDouble()
         }
         return imagePane
     }

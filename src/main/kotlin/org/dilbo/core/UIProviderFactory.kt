@@ -29,7 +29,7 @@ import javafx.scene.layout.Priority
 import javafx.scene.layout.VBox
 import org.dilbo.storage.ResProvider
 import org.dilbo.uiProvider.*
-import org.dilbo.uiProvider.List
+import org.dilbo.uiProvider.ListView
 import org.tfyh.api.ApiHandler
 import org.tfyh.control.Event
 import org.tfyh.data.*
@@ -104,11 +104,30 @@ class UIProviderFactory: UIProviderFactoryIF {
             return filled
         }
 
+        // LIST DISPLAY
+        // ============
+        fun displayList(event: Event) {
+            val viewBuilder = ViewBuilder.singleton()
+            val listToShow = Lists(event.sourceItem,
+                viewBuilder.getStageDimensions(ViewBuilder.StageType.LISTS))
+            listToShow.listType = try {
+                Lists.ListType.valueOf(event.name.uppercase())
+            } catch (_: IllegalArgumentException) {
+                Lists.ListType.TRIPS
+            }
+            viewBuilder.show(ViewBuilder.StageType.LISTS, listToShow.build())
+        }
+
         // RANKING DISPLAY
         // ===============
         fun displayRanking(event: Event) {
             val viewBuilder = ViewBuilder.singleton()
-            val statistics = Statistics(viewBuilder.getStageDimensions(ViewBuilder.StageType.STATISTICS))
+            val statistics = Statistics(event.sourceItem, viewBuilder.getStageDimensions(ViewBuilder.StageType.STATISTICS))
+            statistics.statisticsType = try {
+                Statistics.StatisticsType.valueOf(event.name.uppercase())
+            } catch (_: IllegalArgumentException) {
+                Statistics.StatisticsType.PERSON
+            }
             viewBuilder.show(ViewBuilder.StageType.STATISTICS, statistics.build())
         }
 
@@ -136,8 +155,8 @@ class UIProviderFactory: UIProviderFactoryIF {
                 val record = Record(recordItem)
                 record.parse(row, Language.CSV)
 
-                val heading = appLabel(recordItem.label() + ": " + record.recordToTemplate("name"),
-                    recordItem, AppFonts.h2).apply {
+                val heading = AppLabel(recordItem.label() + ": " + record.recordToTemplate("name"),
+                    recordItem, AppFonts.h2.size).apply {
                         border = Border(AppColours.textBorderStroke())
                 }
                 val details = mutableListOf<HBox>()
@@ -150,9 +169,9 @@ class UIProviderFactory: UIProviderFactoryIF {
                                 record.valueToDisplay(field, config.language())
                             else
                                 record.formatValue(field, config.language())
-                        val fieldLabel = appLabel("~*" + field.label() + "*~", field)
+                        val fieldLabel = AppLabel("~*" + field.label() + "*~", field)
                         fieldLabel.prefWidth = modalWidth * 0.4
-                        val valueLabel = appLabel(toShow, Config.singleton().invalidItem)
+                        val valueLabel = AppLabel(toShow, Config.singleton().invalidItem)
                         HBox.setHgrow(valueLabel, Priority.ALWAYS)
                         val detail = HBox(fieldLabel, valueLabel).apply {
                             prefWidth = modalWidth.toDouble()
@@ -199,10 +218,10 @@ class UIProviderFactory: UIProviderFactoryIF {
     /**
      * get the provider instance for a sector using the given configuration item
      */
-    override fun getProvider(item: Item, dimensions: Dimensions, host: Sector): UIProviderIF? {
+    override fun getProvider(item: Item, dimensions: Dimensions, host: Sector): UIProviderIF {
 
         if (item == Config.singleton().invalidItem)
-            return Warning("-???-", item)
+            Warning(item, "-???-")
 
         val config = Config.singleton()
         val providerName = item.value()
@@ -217,18 +236,19 @@ class UIProviderFactory: UIProviderFactoryIF {
             val message = if (User.singleton().userId() > 0)
                 I18n.singleton().t("aJAUJg|Sorry, no access to °%1°", item.label())
             else ""
-            Warning(message, item)
+            Warning(item, message)
         } else when (type) {
             "menu" -> Menu(menuItem, dimensions, ResProvider.singleton(), host)
-            "list" -> List(providerItem, dimensions)
-            "statistics" -> Statistics(dimensions)
+            "list" -> ListView(providerItem, dimensions)
+            "statistics" -> Statistics(providerItem, dimensions)
             "clock" -> Clock(providerItem, dimensions)
             "apiStatus" -> ApiStatus(providerItem, dimensions)
             "textView" -> TextView(providerItem)
-            "imageView" -> RemoteImage(providerItem, httpClient, dimensions)
-            "noProvider" -> null
-            else -> Warning(I18n.singleton().t(
-                "Cannot display invalid ui-provider type '%1'", type), item)
+            "imageView" -> ResourceImage(providerItem, dimensions)
+            "noProvider" -> Warning(item, I18n.singleton().t(
+                "no content provider defined for this sector."))
+            else -> Warning(item, I18n.singleton().t(
+                "Invalid content provider '%1' defined for this sector", type))
         }
     }
 

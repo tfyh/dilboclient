@@ -189,6 +189,7 @@ class FormHandler private constructor() {
             { suggestTextDone(event) }
         form.formHeadline = i18n.t("Please suggest a different translation")
         form.init()
+        form.previousErrors = event.message
         form.presetWithStrings(mapOf(
             "defaultText" to I18n.singleton().tDefault(event.sourceItem.labelToken() + "|"),
             "suggestedTranslation" to I18n.singleton().t(event.sourceItem.labelToken() + "|")), true)
@@ -224,7 +225,7 @@ class FormHandler private constructor() {
                         logger.log(LoggerSeverity.ERROR,"FormHandler.suggestTextDone()", msg)
                         ViewBuilder.singleton().show(
                             StageType.MESSAGE,
-                            StyledText.toAnnotatedString(msg))
+                            StyledText.toStyled(msg))
                     }
                     null
                 }
@@ -233,12 +234,12 @@ class FormHandler private constructor() {
                 val msg = "$postURL: Connection error $response, translation suggestion not saved."
                 logger.log(LoggerSeverity.ERROR, "FormHandler.suggestTextDone()", msg)
                 ViewBuilder.singleton().show(StageType.MESSAGE,
-                    StyledText.toAnnotatedString(msg))
+                    StyledText.toStyled(msg))
             } else {
                 val msg = "Translation suggestion saved."
                 logger.log(LoggerSeverity.INFO, "FormHandler.suggestTextDone()", msg)
                 ViewBuilder.singleton().show(StageType.MESSAGE,
-                    StyledText.toAnnotatedString(msg))
+                    StyledText.toStyled(msg))
             }
         }
     }
@@ -282,6 +283,8 @@ class FormHandler private constructor() {
                 if (serverUrl.isNotEmpty()) apiHandler.setServerUrl(serverUrl)
                 apiHandler.setCredentials(userId, password)
                 EventQueue.append(EventType.SUBMIT_EVENT, "loginDone")
+                ViewBuilder.singleton().primaryStage.show()
+                ViewBuilder.singleton().primaryStage.toFront()
             }
         } else {
             // do nothing on invalid entries or no change. At least the password field must have changed.
@@ -304,7 +307,7 @@ class FormHandler private constructor() {
         setEventContext(event)
         // initialise form
         recordItem = config.getItem(".tables.damages")
-        formDefinition = "R;~number,;\n" +
+        formDefinition = "R;!number,;\n" +
                 "r;~reported_on,reported_by;\n" +
                 "r;asset_uuid,severity;\n" +
                 "R;logbook_text;\n" +
@@ -331,6 +334,7 @@ class FormHandler private constructor() {
                     " (" + eventRecord.valueToDisplayByName("start", lang) +
                     " ...) " + eventRecord.valueToDisplayByName("destination", lang)
         }
+        form.previousErrors = event.message
         form.presetWithStrings(presets)
         // show form
         val modalContent =
@@ -349,7 +353,7 @@ class FormHandler private constructor() {
         setEventContext(event)
         // initialise form
         recordItem = config.getItem(".tables.reservations")
-        formDefinition = "R;~number,;\n" +
+        formDefinition = "R;!number,;\n" +
                 "r;start,end;\n" +
                 "r;reason;\n" +
                 "R;asset_uuid,person_uuid;\n" +
@@ -368,6 +372,7 @@ class FormHandler private constructor() {
         if ((eventTableName == "assets") || (eventTableName == "logbook")  || (eventTableName == "damages")) {
             presets["asset_uuid"] = eventRecord.valueToDisplayByName("name", lang)
         }
+        form.previousErrors = event.message
         form.presetWithStrings(presets)
         // show form
         val modalContent =
@@ -384,7 +389,7 @@ class FormHandler private constructor() {
         setEventContext(event)
         // initialise form
         recordItem = config.getItem(".tables.messages")
-        formDefinition = "R;~number,~sent_on;\n" +
+        formDefinition = "R;!number,!sent_on;\n" +
                 "r;*sent_to,;\n" +
                 "r;*sent_from,reply_to;\n" +
                 "R;*subject;\n" +
@@ -411,6 +416,7 @@ class FormHandler private constructor() {
                 -> eventRecord.item.label() + " #" + eventRecord.valueToDisplayByName("number", lang)
             else -> ""
         }
+        form.previousErrors = event.message
         form.presetWithStrings(presets)
         // show form
         val modalContent = formAndMenu(arrayOf("sendMessage"))
@@ -486,7 +492,7 @@ class FormHandler private constructor() {
         setEventContext(event)
         // initialise form
         recordItem = config.getItem(".tables.logbook")
-        formDefinition = "r;~number,~logbookname,;\n" +
+        formDefinition = "r;!number,!logbookname,;\n" +
                 "R;start,;\n" +
                 "r;asset_uuid,session_type,;\n" +
                 "r;destination,waters,distance;\n" +
@@ -518,6 +524,7 @@ class FormHandler private constructor() {
             presets["asset_uuid"] = eventRecord.valueToDisplayByName("name", lang)
             onBoatChange(presets["asset_uuid"] ?: "")
         }
+        form.previousErrors = event.message
         form.presetWithStrings(presets)
         // show form
         val modalContent =
@@ -562,6 +569,7 @@ class FormHandler private constructor() {
             ParserName.DATETIME, Language.CSV
         )
         splitCrewField(presets)
+        form.previousErrors = event.message
         form.presetWithStrings(presets, true)
         // show form
         onBoatChange(presets["asset_uuid"] ?: "")
@@ -600,6 +608,7 @@ class FormHandler private constructor() {
         // prepare presets
         val presets: MutableMap<String, String> = eventRecord.formatToDisplay(lang, true)
         splitCrewField(presets)
+        form.previousErrors = event.message
         form.presetWithStrings(presets)
         onBoatChange(presets["asset_uuid"] ?: "")
         onDestinationChange(presets["destination"] ?: "")
@@ -626,6 +635,7 @@ class FormHandler private constructor() {
         form.init()
         val presets: MutableMap<String, String> = eventRecord.formatToDisplay(lang, true)
         presets["end"] = Formatter.format(Clock.System.now(), ParserName.DATETIME, Language.CSV )
+        form.previousErrors = event.message
         form.presetWithStrings(presets)
         // show form
         val modalContent =

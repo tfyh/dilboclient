@@ -19,14 +19,8 @@ import javafx.geometry.Pos
 import javafx.scene.Cursor
 import javafx.scene.image.Image
 import javafx.scene.image.ImageView
-import javafx.scene.layout.Background
-import javafx.scene.layout.BackgroundFill
-import javafx.scene.layout.CornerRadii
-import javafx.scene.layout.Pane
-import javafx.scene.layout.StackPane
-import javafx.scene.layout.VBox
+import javafx.scene.layout.*
 import org.dilbo.storage.ResProvider
-import org.dilbo.uiProvider.Menu.Companion.menuBackground
 import org.dilbo.uiProvider.Menu.Companion.menuBackgroundHover
 import org.dilbo.uiProvider.Menu.Companion.menuInsets
 import org.tfyh.api.ApiHandler
@@ -34,20 +28,21 @@ import org.tfyh.control.Cron
 import org.tfyh.control.Event
 import org.tfyh.control.EventHandlerIF
 import org.tfyh.control.EventType
+import org.tfyh.control.PM
 import org.tfyh.data.Config
 import org.tfyh.data.Item
 import org.tfyh.jfx.design.AppColours
 import org.tfyh.jfx.design.AppDimensions
+import org.tfyh.jfx.ui.AppLabel
 import org.tfyh.jfx.ui.UIProviderIF
 import org.tfyh.jfx.ui.ViewBuilder
-import org.tfyh.jfx.ui.appLabel
 import org.tfyh.util.ResProviderIF
 import java.io.ByteArrayInputStream
 
 /**
  * Provide an API status icon. Will be updated all 0.5 seconds. Clicking on the item will reload all data.
  */
-class ApiStatus(val item: Item, val dimensions: ViewBuilder.Dimensions): UIProviderIF, EventHandlerIF, Cron.Receiver {
+class ApiStatus(override val item: Item, val dimensions: ViewBuilder.Dimensions): UIProviderIF, EventHandlerIF, Cron.Receiver {
 
     val imageView: ImageView = ImageView()
 
@@ -55,6 +50,7 @@ class ApiStatus(val item: Item, val dimensions: ViewBuilder.Dimensions): UIProvi
      * Provide an API status icon. Will be updated all 0.5 seconds. Clicking on the item will reload all data.
      */
     override fun build(): Pane {
+        val timeStamp = PM.start("ApiStatus.build()")
         Cron.register(this, 200L)
         val hw = (if (dimensions.isPortrait()) dimensions.widthPx else dimensions.heightPx) - 8 * AppDimensions.SMALL_SPACING
         imageView.apply {
@@ -74,6 +70,7 @@ class ApiStatus(val item: Item, val dimensions: ViewBuilder.Dimensions): UIProvi
                     ViewBuilder.singleton().show(ViewBuilder.StageType.MESSAGE, buildAbout())
             }
         }
+        timeStamp?.end()
         return statusPane
     }
 
@@ -94,11 +91,30 @@ class ApiStatus(val item: Item, val dimensions: ViewBuilder.Dimensions): UIProvi
 
     companion object {
 
+        private var idleImage : Image? = null
+        private var busyImage : Image? = null
+        private var alertImage : Image? = null
+
+        /**
+         * Get the API status icon. Loads the icon on request for faster startup
+         */
         private fun getApiStatusIcon(apiStatus: ApiHandler.ApiStatusEnum, resProvider: ResProviderIF): Image {
             return when (apiStatus) {
-                ApiHandler.ApiStatusEnum.IDLE -> Image(ByteArrayInputStream(resProvider.getDrawable("connection_idle.png")))
-                ApiHandler.ApiStatusEnum.BUSY -> Image(ByteArrayInputStream(resProvider.getDrawable("connection_busy.png")))
-                ApiHandler.ApiStatusEnum.ALERT -> Image(ByteArrayInputStream(resProvider.getDrawable("connection_alert.png")))
+                ApiHandler.ApiStatusEnum.IDLE ->  {
+                    if (idleImage == null)
+                        idleImage = Image(ByteArrayInputStream(resProvider.getDrawable("connection_idle.png")))
+                    idleImage!!
+                }
+                ApiHandler.ApiStatusEnum.BUSY -> {
+                    if (busyImage == null)
+                        busyImage = Image(ByteArrayInputStream(resProvider.getDrawable("connection_busy.png")))
+                    busyImage!!
+                }
+                ApiHandler.ApiStatusEnum.ALERT -> {
+                    if (alertImage == null)
+                        alertImage = Image(ByteArrayInputStream(resProvider.getDrawable("connection_alert.png")))
+                    alertImage!!
+                }
             }
         }
 
@@ -117,7 +133,7 @@ class ApiStatus(val item: Item, val dimensions: ViewBuilder.Dimensions): UIProvi
             return VBox(20.0, ImageView(apiStatusIcon).apply {
                 fitWidth = 250.0
                 fitHeight = 250.0
-            }, appLabel(apiAbout, Config.singleton().invalidItem)).apply {
+            }, AppLabel(apiAbout, Config.singleton().invalidItem)).apply {
                 alignment = Pos.CENTER
             }
         }

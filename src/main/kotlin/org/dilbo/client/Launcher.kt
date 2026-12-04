@@ -33,6 +33,7 @@ import org.tfyh.data.Config
 import org.tfyh.data.DataBase
 import org.tfyh.data.Formatter
 import org.tfyh.jfx.design.AppColours
+import org.tfyh.jfx.design.AppDrawables
 import org.tfyh.jfx.design.AppFonts
 
 val logger = Logger("app")
@@ -66,8 +67,8 @@ suspend fun main() {
             resProvider.initDrawablesAndFonts()
             logger.log(LoggerSeverity.INFO, "Launcher.kt", "Resources loaded.")
             AppColours.load() // from configuration
-            val fontZoom = config.getItem(".theme.typography.zoom").value()
-            AppFonts.load(ResProvider.singleton(), if ((fontZoom is Double) && (fontZoom > 0.3)) fontZoom else 1.0)
+            AppFonts.load(resProvider, AppFonts.Family.PROMPT)
+            AppDrawables.initDrawables(resProvider)
             logger.log(LoggerSeverity.INFO, "Launcher.kt", "Design loaded.")
 
             // instantiate the database singleton

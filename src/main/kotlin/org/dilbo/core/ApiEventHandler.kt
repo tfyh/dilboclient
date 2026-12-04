@@ -46,7 +46,7 @@ class ApiEventHandler : EventHandlerIF {
     fun handleApiEvent(event: Event): Boolean {
         when (event.name) {
             "httpsError" -> {
-                ViewBuilder.singleton().show(StageType.MESSAGE, StyledText.toAnnotatedString(event.message))
+                ViewBuilder.singleton().show(StageType.MESSAGE, StyledText.toStyled(event.message))
                 return true
             }
             "login" -> {

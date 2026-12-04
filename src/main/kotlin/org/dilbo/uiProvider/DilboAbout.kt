@@ -21,12 +21,15 @@ import javafx.scene.layout.Pane
 import javafx.scene.layout.VBox
 import org.dilbo.core.UIProviderFactory.Companion.dilboAbout
 import org.tfyh.data.Config
+import org.tfyh.data.Item
+import org.tfyh.jfx.ui.AppLabel
 import org.tfyh.jfx.ui.UIProviderIF
-import org.tfyh.jfx.ui.appLabel
 import org.tfyh.util.ResProviderIF
 import java.io.ByteArrayInputStream
 
 class DilboAbout(val resProvider: ResProviderIF): UIProviderIF {
+
+    override val item: Item = Config.singleton().getItem(".app")
 
     override fun build(): Pane {
         val text = dilboAbout().replace("~\\", "\n")
@@ -35,7 +38,7 @@ class DilboAbout(val resProvider: ResProviderIF): UIProviderIF {
         return VBox(20.0, ImageView(logo).apply {
             fitWidth = 250.0
             fitHeight = 250.0
-        }, appLabel(text, Config.singleton().invalidItem)).apply {
+        }, AppLabel(text, Config.singleton().invalidItem)).apply {
             alignment = Pos.CENTER
         }
     }

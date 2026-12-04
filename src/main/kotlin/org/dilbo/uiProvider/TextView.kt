@@ -14,8 +14,10 @@
 
 package org.dilbo.uiProvider
 
+import javafx.beans.property.ObjectProperty
+import javafx.beans.property.SimpleObjectProperty
+import javafx.scene.layout.HBox
 import javafx.scene.layout.Pane
-import javafx.scene.layout.StackPane
 import org.dilbo.core.UIProviderFactory
 import org.tfyh.control.Event
 import org.tfyh.control.EventHandlerIF
@@ -24,25 +26,25 @@ import org.tfyh.data.Item
 import org.tfyh.jfx.ui.StyledText
 import org.tfyh.jfx.ui.UIProviderIF
 
-class TextView(val item: Item): UIProviderIF, EventHandlerIF {
+class TextView(override val item: Item): UIProviderIF, EventHandlerIF {
 
-    val pane: StackPane = StackPane()
+    private val pane = HBox()
+    private var textFlow: ObjectProperty<Pane> = SimpleObjectProperty()
 
-    fun getText() =
-        UIProviderFactory.fill((item.getChild("template")?.valueCsv() ?: "?template?"), mutableMapOf())
-
-    fun update() {
-        pane.children.clear()
-        pane.children.add(StyledText.toAnnotatedString(getText()))
+    fun getText(): String {
+        val text = UIProviderFactory.fill((item.getChild("template")?.valueCsv() ?: "?template?"), mutableMapOf())
+        return text
     }
+
     override fun build(): Pane {
-        update()
+        textFlow.value = StyledText.toStyled(getText())
+        pane.children.add(textFlow.get())
         return pane
     }
 
     override fun handleEvent(event: Event): Boolean {
         if ((event.type === EventType.API_EVENT) && (event.name == "sessionStarted")) {
-            update()
+            textFlow.value = StyledText.toStyled(getText())
             return true
         }
         return false

@@ -43,7 +43,7 @@ class Main : Application() {
         val screenHeight = Screen.getPrimary().bounds.height
         val windowHeight = screenHeight
         val windowWidth = screenWidth
-    }
+     }
 
     override fun start(primaryStage: Stage) {
         this.primaryStage = primaryStage
@@ -72,8 +72,8 @@ class Main : Application() {
         val viewBuilder = ViewBuilder.singleton()
         viewBuilder.init(uiProviderFactory, primaryStage, windowWidth.toInt(), windowHeight.toInt())
         primaryStage.initStyle(StageStyle.UNDECORATED)
-        primaryStage.setScene(Scene(viewBuilder.build(), windowWidth, windowHeight))
-        primaryStage.show()
+        primaryStage.scene = Scene(viewBuilder.build(), windowWidth, windowHeight)
+        // primaryStage.show()
     }
 
 }

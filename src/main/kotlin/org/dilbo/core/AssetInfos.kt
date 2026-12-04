@@ -22,7 +22,6 @@
 package org.dilbo.core
 
 import javafx.scene.image.Image
-import org.dilbo.storage.ResProvider
 import org.tfyh.control.Event
 import org.tfyh.control.EventHandlerIF
 import org.tfyh.data.Config
@@ -34,7 +33,8 @@ import org.tfyh.util.Language
 import org.tfyh.data.NoZoneDateTime
 import org.tfyh.control.EventQueue
 import org.tfyh.control.EventType
-import java.io.ByteArrayInputStream
+import org.tfyh.jfx.design.AppDrawables
+import org.tfyh.util.I18n
 
 class AssetInfos: EventHandlerIF {
 
@@ -42,22 +42,8 @@ class AssetInfos: EventHandlerIF {
     companion object {
 
         val assetInfoTables = listOf("assets", "logbook", "damages", "reservations")
-        private lateinit var iconNone: Image
-        private lateinit var iconDamaged: Image
-        private lateinit var iconBooked: Image
-        private lateinit var iconOnTheWater: Image
-        private lateinit var iconAvailable: Image
         private val instance = AssetInfos()
         fun singleton() = instance
-        private fun initIcons(): Image {
-            val resProvider = ResProvider.singleton()
-            iconNone = Image(ByteArrayInputStream(resProvider.getDrawable("none.png")))
-            iconDamaged = Image(ByteArrayInputStream(resProvider.getDrawable("boat_damaged.png")))
-            iconBooked = Image(ByteArrayInputStream(resProvider.getDrawable("boat_booked.png")))
-            iconOnTheWater = Image(ByteArrayInputStream(resProvider.getDrawable("boat_onthewater.png")))
-            iconAvailable = Image(ByteArrayInputStream(resProvider.getDrawable("boat_available.png")))
-            return iconNone
-        }
     }
 
     data class AssetInfo(
@@ -70,15 +56,22 @@ class AssetInfos: EventHandlerIF {
         var damaged: Boolean = false, // is set true, if unfixed damages of severity "NOTUSEABLE" exists with this asset
         var damagedUsable: Boolean = false, // is set true, if unfixed damages of any other severity exists with this asset
         var available: Boolean = false, // reflects baseStatus == "AVAILABLE" && !away && !booked && !damaged
-        var iconResource: Image = initIcons(), // this wll provide the late initialisation of all icons
+        var iconResource: Image = AppDrawables["none"],
         var places: Int = -1 // collected from the first boat variant
     ) {
+        val i18n =  I18n.singleton()
         override fun toString() = "$baseStatus with $places places" +
                 (if (hidden) " (hidden)" else "") +
                 (if (away) " away" else "") +
                 (if (booked) " booked" else "") +
                 (if (damaged) " damaged" else "") +
                 (if (damagedUsable) " damaged-usable" else "")
+        fun displayAs() =
+            (if (hidden) i18n.t("hidden") else "") +
+                    (if (away) i18n.t("on the water") else "") +
+                    (if (booked) i18n.t("booked") else "") +
+                    (if (damaged) i18n.t("severely damaged") else "") +
+                    (if (damagedUsable) i18n.t("damaged, but usable") else "")
     }
 
     // The list of compiled status information per asset. Uses the short uuid for index.
@@ -198,10 +191,10 @@ class AssetInfos: EventHandlerIF {
 
                 // set the asset status icon
                 assetInfo.iconResource =
-                    if (assetInfo.damaged) iconDamaged
-                    else if (assetInfo.booked) iconBooked
-                    else if (assetInfo.away) iconOnTheWater
-                    else iconAvailable
+                    if (assetInfo.damaged) AppDrawables["boat_damaged"]
+                    else if (assetInfo.booked) AppDrawables["boat_booked"]
+                    else if (assetInfo.away) AppDrawables["boat_onthewater"]
+                    else AppDrawables.emptyImage
 
                 // get the asset places by using the first of ita variant options
                 val variantOptions = Parser.parse(

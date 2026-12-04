@@ -39,7 +39,7 @@ import org.tfyh.util.Language
 /**
  * Provide a date and time display. Will be updated all 0.5 seconds.
  */
-class Clock(val item: Item, val dimensions: ViewBuilder.Dimensions): UIProviderIF, EventHandlerIF, Cron.Receiver {
+class Clock(override val item: Item, val dimensions: ViewBuilder.Dimensions): UIProviderIF, EventHandlerIF, Cron.Receiver {
 
     // val model = Model()
     val timeProperty = SimpleStringProperty("00:00:00")
