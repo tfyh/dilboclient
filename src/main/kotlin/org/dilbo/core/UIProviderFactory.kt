@@ -21,93 +21,33 @@
 
 package org.dilbo.core
 
-import io.ktor.client.*
-import javafx.scene.control.ScrollPane
-import javafx.scene.layout.Border
-import javafx.scene.layout.HBox
-import javafx.scene.layout.Priority
-import javafx.scene.layout.VBox
 import org.dilbo.storage.ResProvider
 import org.dilbo.uiProvider.*
-import org.dilbo.uiProvider.ListView
-import org.tfyh.api.ApiHandler
 import org.tfyh.control.Event
-import org.tfyh.data.*
-import org.tfyh.jfx.design.AppColours
-import org.tfyh.jfx.design.AppDimensions
-import org.tfyh.jfx.design.AppFonts
-import org.tfyh.jfx.ui.*
+import org.tfyh.data.Config
+import org.tfyh.data.Item
+import org.tfyh.jfx.ui.Sector
+import org.tfyh.jfx.ui.UIProviderFactoryIF
+import org.tfyh.jfx.ui.UIProviderIF
+import org.tfyh.jfx.ui.ViewBuilder
 import org.tfyh.jfx.ui.ViewBuilder.Dimensions
 import org.tfyh.util.I18n
-import org.tfyh.util.Language
 import org.tfyh.util.User
 
 class UIProviderFactory: UIProviderFactoryIF {
 
-
+    /**
+     * Use the companion object functions to display a provider on a separate stage, like a modal or  a dialogue.
+     */
     companion object {
 
-        private var httpClient = HttpClient()
-        fun setHttpClient(httpClient: HttpClient) { this.httpClient = httpClient }
+        val viewBuilder = ViewBuilder.singleton()
+        var splashScreen: SplashScreen? = null
 
-        // STATIC FUNCTIONS FOR TEXT FORMATTING
-        // ====================================
         /**
-         * Fill a template string with available values. Use the uid to get the row's definition.
+         * Display a list of records, i.e. trips, damages, reservations, messages
          */
-        fun fill(template: String, row: Map<String, String>): String {
-
-            val config = Config.singleton()
-            var filled = template.replace("~\\", "\n")
-
-            // check special text
-            filled = filled.replace("{welcomeMessage}", ApiHandler.singleton().getWelcomeMessage())
-
-            // check for configuration path elements, whether a replacement is requested
-            var c1 = filled.indexOf ("{.")
-            var c2 = filled.indexOf ("}", c1)
-            while ((c1 >= 0) && (c2 >= 0)) {
-                val configPath = filled.substring (c1 + 1, c2)
-                val configItem = config.getItem(configPath)
-                if (configItem.isValid()) {
-                    filled = filled.substring(0, c1) + configItem.valueStr() + filled.substring(c2 + 1)
-                    c2 = 0
-                }
-                c1 = filled.indexOf("{.", c2)
-                c2 = filled.indexOf("}", c1)
-            }
-
-            // check for row fields next, whether a replacement is requested
-            if (row.isEmpty())
-                return filled
-            val uid = row["uid"] ?:
-                return filled
-            val tableName = Indices.singleton().getTableForUid(uid)
-            val recordItem = config.getItem(".tables.$tableName")
-            if (!recordItem.isValid())
-                return filled
-            val record = Record(recordItem)
-            record.parse(row, language = Language.CSV)
-
-            for (key in row.keys) {
-                val search = "{$key}"
-                if (filled.indexOf(search) >= 0) {
-                    val columnItem = recordItem.getChild(key)
-                    val toDisplay =
-                        if (columnItem != null)
-                            record.valueToDisplay(columnItem, config.language())
-                        else
-                            ""
-                    filled = filled.replace(search, toDisplay)
-                }
-            }
-            return filled
-        }
-
-        // LIST DISPLAY
-        // ============
         fun displayList(event: Event) {
-            val viewBuilder = ViewBuilder.singleton()
             val listToShow = Lists(event.sourceItem,
                 viewBuilder.getStageDimensions(ViewBuilder.StageType.LISTS))
             listToShow.listType = try {
@@ -118,10 +58,10 @@ class UIProviderFactory: UIProviderFactoryIF {
             viewBuilder.show(ViewBuilder.StageType.LISTS, listToShow.build())
         }
 
-        // RANKING DISPLAY
-        // ===============
+        /**
+         * Display a ranking of cumulated distance for persons, boats, destinations or waters
+         */
         fun displayRanking(event: Event) {
-            val viewBuilder = ViewBuilder.singleton()
             val statistics = Statistics(event.sourceItem, viewBuilder.getStageDimensions(ViewBuilder.StageType.STATISTICS))
             statistics.statisticsType = try {
                 Statistics.StatisticsType.valueOf(event.name.uppercase())
@@ -131,99 +71,52 @@ class UIProviderFactory: UIProviderFactoryIF {
             viewBuilder.show(ViewBuilder.StageType.STATISTICS, statistics.build())
         }
 
-        // DETAILS DISPLAY
-        // ===============
         /**
          * Display the details for a record in the modal. This does not depend on trigger source.
          */
         fun displayDetails(event: Event) {
+            val detailsView = DetailsView(event.sourceItem, event.uid,
+                viewBuilder.getStageDimensions(ViewBuilder.StageType.MESSAGE))
+            ViewBuilder.singleton().show(ViewBuilder.StageType.MESSAGE, detailsView.build())
+        }
 
-            val uid = event.uid
-            val db = DataBase.singleton()
-            val indices = Indices.singleton()
-            val tableName = indices.getTableForUid(uid)
-            val row = db.select(tableName,
-                Table.Selector(fieldName = "uid", compare = Table.Comparison.EQUAL, filter = uid),
-                1).getOrNull(0) ?: mutableMapOf()
+        /**
+         * Display the splash screen
+         */
+        fun displaySplash(w: Double, h: Double) {
+            val splashScreen = SplashScreen(Config.singleton().invalidItem, w, h)
+            this.splashScreen = splashScreen
+            ViewBuilder.singleton().show(ViewBuilder.StageType.SPLASH, splashScreen.build())
+        }
 
-            val viewBuilder = ViewBuilder.singleton()
-            val modalWidth = viewBuilder.getStageDimensions(ViewBuilder.StageType.MESSAGE).widthPx
-            val config = Config.singleton()
-            val recordItem = config.getItem(".tables.$tableName")
-            if (recordItem.isValid()) {
-
-                val record = Record(recordItem)
-                record.parse(row, Language.CSV)
-
-                val heading = AppLabel(recordItem.label() + ": " + record.recordToTemplate("name"),
-                    recordItem, AppFonts.h2.size).apply {
-                        border = Border(AppColours.textBorderStroke())
-                }
-                val details = mutableListOf<HBox>()
-                var i =0
-                for (field in recordItem.getChildren()) {
-                    if (!ParserConstraints.isEmpty(record.value(field.name()),
-                            field.type().parser())) {
-                        val toShow =
-                            if ((field.name() != "uuid") && (field.name() != "uid"))
-                                record.valueToDisplay(field, config.language())
-                            else
-                                record.formatValue(field, config.language())
-                        val fieldLabel = AppLabel("~*" + field.label() + "*~", field)
-                        fieldLabel.prefWidth = modalWidth * 0.4
-                        val valueLabel = AppLabel(toShow, Config.singleton().invalidItem)
-                        HBox.setHgrow(valueLabel, Priority.ALWAYS)
-                        val detail = HBox(fieldLabel, valueLabel).apply {
-                            prefWidth = modalWidth.toDouble()
-                            background = AppColours.background(
-                                if ((i % 2) == 1) AppColours.background_table_even_rows
-                                else AppColours.background_body)
-                        }
-                        details.add(detail)
-                        i++
-                    }
-                }
-
-                val detailsPane = ScrollPane(VBox(AppDimensions.SMALL_SPACING, *details.toTypedArray())).apply {
-                    vbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
-                    hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
-                    isPannable = true
-                    border = AppColours.borderNone()
-                    background = Sector.sectorBackground
-                    prefWidth = modalWidth.toDouble()
-                }
-                val content = VBox(heading, detailsPane)
-                viewBuilder.show(ViewBuilder.StageType.MESSAGE, content)
-
+        /**
+         * Replace the log line by the new one on the splash screen
+         */
+        fun logOnSplashScreen(message: String) {
+            val splashScreen = this.splashScreen ?: return
+            if (ViewBuilder.singleton().stage(ViewBuilder.StageType.SPLASH).isShowing) {
+                splashScreen.splashScreenActivityText.value = message
             }
         }
 
         /**
-         * Get a summary of the current dilbo installation for display in the dialogue
+         * Open the backup converter
          */
-        fun dilboAbout(): String {
-            val config = Config.singleton()
-            val appURL = config.appUrl
-            val appVersion = config.appVersion
-            val language = config.language()
-            val localFilePath = config.localFilePath
-            return "the digital logbook for rowing and canoeing~\\" +
-                    "\u00a9 $appURL~\\" +
-                    "version: $appVersion~\\" +
-                    "language: $language~\\" +
-                    "local file path: $localFilePath~\\"
+        fun openConverter() {
+            val converter = Converter()
+            ViewBuilder.singleton().show(ViewBuilder.StageType.MESSAGE, converter.build())
         }
     }
 
     /**
-     * get the provider instance for a sector using the given configuration item
+     * get the provider instance FOR A SECTOR using the given configuration item
      */
     override fun getProvider(item: Item, dimensions: Dimensions, host: Sector): UIProviderIF {
 
-        if (item == Config.singleton().invalidItem)
+        val config = Config.singleton()
+        if (!item.isValid())
             Warning(item, "-???-")
 
-        val config = Config.singleton()
         val providerName = item.value()
         val providerItem = config.getItem(".ui.providers.$providerName")
         val type: String = providerItem.getChild("type")?.valueCsv() ?: "noProvider"
@@ -246,9 +139,9 @@ class UIProviderFactory: UIProviderFactoryIF {
             "textView" -> TextView(providerItem)
             "imageView" -> ResourceImage(providerItem, dimensions)
             "noProvider" -> Warning(item, I18n.singleton().t(
-                "no content provider defined for this sector."))
+                "Bf5QcG|no content provider defi..."))
             else -> Warning(item, I18n.singleton().t(
-                "Invalid content provider '%1' defined for this sector", type))
+                "IgraQV|Invalid content provider", type))
         }
     }
 

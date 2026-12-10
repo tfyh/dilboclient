@@ -23,14 +23,7 @@ import org.dilbo.storage.ResProvider
 import org.dilbo.uiProvider.Menu.Companion.menuBackground
 import org.dilbo.uiProvider.Menu.Companion.menuBackgroundHover
 import org.tfyh.control.Logger
-import org.tfyh.control.LoggerSeverity
-import org.tfyh.data.Config
-import org.tfyh.data.DataBase
-import org.tfyh.data.Ids
-import org.tfyh.data.Indices
-import org.tfyh.data.Item
-import org.tfyh.data.Parser
-import org.tfyh.data.ParserName
+import org.tfyh.data.*
 import org.tfyh.jfx.design.AppColours
 import org.tfyh.jfx.design.AppDimensions
 import org.tfyh.jfx.design.AppFonts
@@ -61,12 +54,13 @@ class Statistics(override val item: Item, val dimensions: ViewBuilder.Dimensions
         background = AppColours.backgroundTransparent()
         hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
         vbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+        maxHeight = dimensions.heightPx.toDouble()
         isPannable = true
     }
     private val headerBox = VBox()
     private val statisticsView = VBox(headerBox, scrollPane)
 
-    private val logger = Logger("Statistics")
+    private val logger = Logger.singleton()
 
     private fun addToPivotRecord(distance: Double, rowField: String) {
         if (statistics[rowField] == null)
@@ -137,7 +131,7 @@ class Statistics(override val item: Item, val dimensions: ViewBuilder.Dimensions
                     else -> records
                 }.toMutableList()
             } catch (e: Exception) {
-                logger.log(LoggerSeverity.WARNING,
+                logger.warning(
                     "StatisticsData.sort()", "Exception while sorting by $sortOn: $e")
                 records
             }
@@ -156,11 +150,11 @@ class Statistics(override val item: Item, val dimensions: ViewBuilder.Dimensions
         return HBox(AppDimensions.REGULAR_SPACING,
                 StackPane(AppLabel(typeFieldName, invalidItem, AppFonts.h3.size)).
                         apply { buildHeaderField(widths[0], "row", this) },
-                StackPane(AppLabel(i18n.t("distance"), invalidItem, AppFonts.h3.size)).
+                StackPane(AppLabel(i18n.t("t8Jes6|distance"), invalidItem, AppFonts.h3.size)).
                         apply { buildHeaderField(widths[1], "distance", this) },
-                StackPane(AppLabel(i18n.t("km"), invalidItem, AppFonts.h3.size)).
+                StackPane(AppLabel(i18n.t("N66sM9|km"), invalidItem, AppFonts.h3.size)).
                         apply { buildHeaderField(widths[2], "distance", this) },
-                StackPane(AppLabel(i18n.t("trips"), invalidItem, AppFonts.h3.size)).
+                StackPane(AppLabel(i18n.t("yX9bFi|trips"), invalidItem, AppFonts.h3.size)).
                         apply { buildHeaderField(widths[3], "count", this) },
                     )
     }
@@ -219,7 +213,7 @@ class Statistics(override val item: Item, val dimensions: ViewBuilder.Dimensions
 
         // rebuild the header
         headerBox.children.removeAll { true }
-        headerBox.children.add(AppLabel(I18n.singleton().t("Ranking"), invalidItem, AppFonts.h2.size))
+        headerBox.children.add(AppLabel(I18n.singleton().t("I1UR1S|Ranking"), invalidItem, AppFonts.h2.size))
         headerBox.children.add(buildStatisticsHeader(widths))
 
         // rebuild the scroll pane

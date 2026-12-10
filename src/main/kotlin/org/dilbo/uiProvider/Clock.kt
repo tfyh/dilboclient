@@ -24,16 +24,12 @@ import javafx.scene.layout.StackPane
 import org.dilbo.storage.ResProvider
 import org.dilbo.uiProvider.ApiStatus.Companion.sectorBackground
 import org.dilbo.uiProvider.Menu.Companion.menuBackgroundHover
-import org.tfyh.control.Event
-import org.tfyh.control.EventHandlerIF
+import org.tfyh.control.*
 import org.tfyh.data.Item
 import org.tfyh.data.NoZoneDateTime
 import org.tfyh.jfx.design.AppFonts
-import org.tfyh.control.EventQueue
 import org.tfyh.jfx.ui.UIProviderIF
 import org.tfyh.jfx.ui.ViewBuilder
-import org.tfyh.control.Cron
-import org.tfyh.control.EventType
 import org.tfyh.util.Language
 
 /**
@@ -81,7 +77,12 @@ class Clock(override val item: Item, val dimensions: ViewBuilder.Dimensions): UI
      */
     override suspend fun onCronMoment() {
         Platform.runLater {
-            timeProperty.value = NoZoneDateTime.now().toDateTimeString(Language.CSV).substring(11, 19)
+            try {
+                timeProperty.value = NoZoneDateTime.now().toDateTimeString(Language.CSV).substring(11, 19)
+            } catch (e: Exception) {
+                e.printStackTrace()
+                Logger.singleton().warning("Clock.onCronMoment()", "Exception raised: ${e.message}")
+            }
         }
     }
 

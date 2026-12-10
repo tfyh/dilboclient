@@ -5,14 +5,12 @@ import javafx.scene.layout.HBox
 import javafx.scene.layout.Pane
 import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
-import org.dilbo.core.UIProviderFactory
 import org.dilbo.storage.ResProvider
 import org.dilbo.uiProvider.Menu.Companion.menuBackground
 import org.dilbo.uiProvider.Menu.Companion.menuBackgroundHover
 import org.tfyh.control.EventQueue
 import org.tfyh.control.EventType
 import org.tfyh.control.Logger
-import org.tfyh.control.LoggerSeverity
 import org.tfyh.data.*
 import org.tfyh.jfx.design.AppColours
 import org.tfyh.jfx.design.AppDimensions
@@ -37,16 +35,16 @@ class Lists(override val item: Item, val dimensions: ViewBuilder.Dimensions): UI
                         val startTimeField: String,
                         val uuidField: String,
                         val daysBack: Int) {
-        TRIPS(I18n.singleton().t("Trips"),
+        TRIPS(I18n.singleton().t("ucHG5W|Trips"),
             "{crew}: {destination}, {distance} km", "logbook",
             "number", "start", "asset_uuid", 20),
-        DAMAGES(I18n.singleton().t("Damages"),
+        DAMAGES(I18n.singleton().t("A9i84d|Damages"),
             "{severity}: {description}", "damages",
             "number", "reported_on", "asset_uuid", 90),
-        MESSAGES(I18n.singleton().t("Messages"),
+        MESSAGES(I18n.singleton().t("y7AFYk|Messages"),
             "{subject}\n{body}", "messages",
-            "number", "reported_on", "person_uuid", 30),
-        RESERVATIONS(I18n.singleton().t("Reservations"),
+            "number", "sent_on", "sent_from", 30),
+        RESERVATIONS(I18n.singleton().t("JUEeFe|Reservations"),
             "{start} - {end}: {reason}. -> {contact}", "reservations",
             "number", "start", "asset_uuid", 10)
     }
@@ -67,13 +65,13 @@ class Lists(override val item: Item, val dimensions: ViewBuilder.Dimensions): UI
         background = AppColours.backgroundTransparent()
         hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
         vbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
-        isPannable = true
         maxHeight = dimensions.heightPx.toDouble()
+        isPannable = true
     }
     private val headerBox = VBox()
     private val listsView = VBox(headerBox, scrollPane)
 
-    private val logger = Logger("Lists")
+    private val logger = Logger.singleton()
     private val config = Config.singleton()
 
     private fun collectRecords() {
@@ -100,7 +98,7 @@ class Lists(override val item: Item, val dimensions: ViewBuilder.Dimensions): UI
                         "startText" to Formatter.format(start, ParserName.DATETIME, config.language()),
                         "start" to startMicrotime,
                         "personOrBoat" to personOrBoatName,
-                        "description" to StyledText.toStyled(UIProviderFactory.fill(listType.template, row))
+                        "description" to StyledText.toStyled(Record.fill(listType.template, row))
                     ))
                 }
             }
@@ -124,7 +122,7 @@ class Lists(override val item: Item, val dimensions: ViewBuilder.Dimensions): UI
                     else -> records
                 }.toMutableList()
         } catch (e: Exception) {
-            logger.log(LoggerSeverity.WARNING,
+            logger.warning(
                 "Lists.sort()", "Exception while sorting by $sortOn: $e")
             records
         }
@@ -142,11 +140,11 @@ class Lists(override val item: Item, val dimensions: ViewBuilder.Dimensions): UI
         return HBox(AppDimensions.REGULAR_SPACING,
             StackPane(AppLabel("#", invalidItem, AppFonts.h3.size)).
             apply { buildHeaderField(widths[0], "number", this) },
-            StackPane(AppLabel(i18n.t("start"), invalidItem, AppFonts.h3.size)).
+            StackPane(AppLabel(i18n.t("dKpxkv|start"), invalidItem, AppFonts.h3.size)).
             apply { buildHeaderField(widths[1], "start", this) },
-            StackPane(AppLabel(i18n.t("person/boat"), invalidItem, AppFonts.h3.size)).
+            StackPane(AppLabel(i18n.t("1MYKfu|person/boat"), invalidItem, AppFonts.h3.size)).
             apply { buildHeaderField(widths[2], "personOrBoat", this) },
-            StackPane(AppLabel(i18n.t("description"), invalidItem, AppFonts.h3.size)).
+            StackPane(AppLabel(i18n.t("b5Su4Q|description"), invalidItem, AppFonts.h3.size)).
             apply { prefWidth = widths[3] },
         )
     }
@@ -200,7 +198,7 @@ class Lists(override val item: Item, val dimensions: ViewBuilder.Dimensions): UI
         // rebuild the header
         headerBox.children.removeAll { true }
         headerBox.children.add(AppLabel(
-            listType.title + " (" + i18n.t("%1 days back only", listType.daysBack.toString()) + ")",
+            listType.title + " (" + i18n.t("NCcbqD|%1 days back only", listType.daysBack.toString()) + ")",
             invalidItem, AppFonts.h2.size))
         headerBox.children.add(buildListsHeader(widths))
 

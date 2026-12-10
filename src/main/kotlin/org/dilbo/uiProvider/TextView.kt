@@ -18,11 +18,11 @@ import javafx.beans.property.ObjectProperty
 import javafx.beans.property.SimpleObjectProperty
 import javafx.scene.layout.HBox
 import javafx.scene.layout.Pane
-import org.dilbo.core.UIProviderFactory
 import org.tfyh.control.Event
 import org.tfyh.control.EventHandlerIF
 import org.tfyh.control.EventType
 import org.tfyh.data.Item
+import org.tfyh.data.Record
 import org.tfyh.jfx.ui.StyledText
 import org.tfyh.jfx.ui.UIProviderIF
 
@@ -32,7 +32,7 @@ class TextView(override val item: Item): UIProviderIF, EventHandlerIF {
     private var textFlow: ObjectProperty<Pane> = SimpleObjectProperty()
 
     fun getText(): String {
-        val text = UIProviderFactory.fill((item.getChild("template")?.valueCsv() ?: "?template?"), mutableMapOf())
+        val text = Record.fill((item.getChild("template")?.valueCsv() ?: "?template?"), mutableMapOf())
         return text
     }
 

@@ -36,12 +36,11 @@ import org.dilbo.storage.ResProvider
 import org.dilbo.uiProvider.Menu
 import org.tfyh.api.ApiHandler
 import org.tfyh.control.Event
-import org.tfyh.control.Logger
-import org.tfyh.control.LoggerSeverity
-import org.tfyh.data.*
-import org.tfyh.jfx.design.AppDimensions
 import org.tfyh.control.EventQueue
 import org.tfyh.control.EventType
+import org.tfyh.control.Logger
+import org.tfyh.data.*
+import org.tfyh.jfx.design.AppDimensions
 import org.tfyh.jfx.ui.Form
 import org.tfyh.jfx.ui.FormField
 import org.tfyh.jfx.ui.StyledText
@@ -56,7 +55,7 @@ class FormHandler private constructor() {
 
     val config = Config.singleton()
     val i18n = I18n.singleton()
-    val logger = Logger("formHandler")
+    val logger = Logger.singleton()
     private var lang = config.language()
     private var recordItem: Item = config.invalidItem
     private var formDefinition: String = ""
@@ -187,7 +186,7 @@ class FormHandler private constructor() {
         form = Form(recordItem, formDefinition,
             ViewBuilder.singleton().getStageDimensions(StageType.SUGGEST_TEXT))
             { suggestTextDone(event) }
-        form.formHeadline = i18n.t("Please suggest a different translation")
+        form.formHeadline = i18n.t("mMghx1|Please suggest a differe...")
         form.init()
         form.previousErrors = event.message
         form.presetWithStrings(mapOf(
@@ -222,7 +221,7 @@ class FormHandler private constructor() {
                         (e is ConnectTimeoutException) ||
                         (e is SocketTimeoutException)) {
                         val msg = "$postURL: Connection failed, translation suggestion not saved."
-                        logger.log(LoggerSeverity.ERROR,"FormHandler.suggestTextDone()", msg)
+                        logger.error("FormHandler.suggestTextDone()", msg)
                         ViewBuilder.singleton().show(
                             StageType.MESSAGE,
                             StyledText.toStyled(msg))
@@ -232,12 +231,12 @@ class FormHandler private constructor() {
             }
             if ((response != null) && (response.status.value >= 300)) {
                 val msg = "$postURL: Connection error $response, translation suggestion not saved."
-                logger.log(LoggerSeverity.ERROR, "FormHandler.suggestTextDone()", msg)
+                logger.error("FormHandler.suggestTextDone()", msg)
                 ViewBuilder.singleton().show(StageType.MESSAGE,
                     StyledText.toStyled(msg))
             } else {
                 val msg = "Translation suggestion saved."
-                logger.log(LoggerSeverity.INFO, "FormHandler.suggestTextDone()", msg)
+                logger.info("FormHandler.suggestTextDone()", msg)
                 ViewBuilder.singleton().show(StageType.MESSAGE,
                     StyledText.toStyled(msg))
             }
@@ -278,13 +277,15 @@ class FormHandler private constructor() {
                 catch (_: Exception) { -1 }
             val password = form.inputFields["password"]?.entered?.value ?: ""
             if (userId < 1) {
-                login(event.appendCloneToQueue(newMessage = I18n.singleton().t("Please use a numeric user id")))
+                login(event.appendCloneToQueue(newMessage = I18n.singleton().t("Tdm3zD|Please use a numeric use...")))
             } else if (password.isNotEmpty()) {
                 if (serverUrl.isNotEmpty()) apiHandler.setServerUrl(serverUrl)
                 apiHandler.setCredentials(userId, password)
                 EventQueue.append(EventType.SUBMIT_EVENT, "loginDone")
                 ViewBuilder.singleton().primaryStage.show()
                 ViewBuilder.singleton().primaryStage.toFront()
+                // keep the splash screen while loading in front
+                ViewBuilder.singleton().stage(StageType.SPLASH).toFront()
             }
         } else {
             // do nothing on invalid entries or no change. At least the password field must have changed.
@@ -307,7 +308,7 @@ class FormHandler private constructor() {
         setEventContext(event)
         // initialise form
         recordItem = config.getItem(".tables.damages")
-        formDefinition = "R;!number,;\n" +
+        formDefinition = "R;~number,;\n" +
                 "r;~reported_on,reported_by;\n" +
                 "r;asset_uuid,severity;\n" +
                 "R;logbook_text;\n" +
@@ -353,7 +354,7 @@ class FormHandler private constructor() {
         setEventContext(event)
         // initialise form
         recordItem = config.getItem(".tables.reservations")
-        formDefinition = "R;!number,;\n" +
+        formDefinition = "R;~number,;\n" +
                 "r;start,end;\n" +
                 "r;reason;\n" +
                 "R;asset_uuid,person_uuid;\n" +
@@ -389,7 +390,7 @@ class FormHandler private constructor() {
         setEventContext(event)
         // initialise form
         recordItem = config.getItem(".tables.messages")
-        formDefinition = "R;!number,!sent_on;\n" +
+        formDefinition = "R;~number,~sent_on;\n" +
                 "r;*sent_to,;\n" +
                 "r;*sent_from,reply_to;\n" +
                 "R;*subject;\n" +
@@ -492,7 +493,7 @@ class FormHandler private constructor() {
         setEventContext(event)
         // initialise form
         recordItem = config.getItem(".tables.logbook")
-        formDefinition = "r;!number,!logbookname,;\n" +
+        formDefinition = "r;~number,~logbookname,;\n" +
                 "R;start,;\n" +
                 "r;asset_uuid,session_type,;\n" +
                 "r;destination,waters,distance;\n" +
@@ -545,7 +546,7 @@ class FormHandler private constructor() {
             return
         // initialise form
         recordItem = config.getItem(".tables.logbook")
-        formDefinition = "r;!number,!logbookname,;\n" +
+        formDefinition = "r;~number,~logbookname,;\n" +
                 "r;start,end,;\n" +
                 "r;asset_uuid,session_type,;\n" +
                 "r;destination,waters,distance;\n" +
@@ -588,7 +589,7 @@ class FormHandler private constructor() {
             return
         // initialise form
         recordItem = config.getItem(".tables.logbook")
-        formDefinition = "r;!number,,;\n" +
+        formDefinition = "r;~number,,;\n" +
                 "r;start,end,;\n" +
                 "r;asset_uuid,session_type,;\n" +
                 "r;destination,waters,distance;\n" +
@@ -627,11 +628,11 @@ class FormHandler private constructor() {
             return
         // initialise form
         recordItem = config.getItem(".tables.logbook")
-        formDefinition = "R;!number,!asset_uuid;\nr;!start,!end;\nR;!destination,!distance;\nR;comments;\nR;submit;"
+        formDefinition = "R;~number,~asset_uuid;\nr;~start,~end;\nR;~destination,~distance;\nR;comments;\nR;submit;"
         form = Form(recordItem, formDefinition, getFormStageDimensions())
             { if (form.validate(event, ::cancelTrip)) submit(false) }
         val tripDetails = eventRecord.recordToTemplate("full")
-        form.formHeadline = i18n.t("CXoF90|Really delete trip:...", tripDetails)
+        form.formHeadline = i18n.t("CXoF90|Really delete trip %1?", tripDetails)
         form.init()
         val presets: MutableMap<String, String> = eventRecord.formatToDisplay(lang, true)
         presets["end"] = Formatter.format(Clock.System.now(), ParserName.DATETIME, Language.CSV )

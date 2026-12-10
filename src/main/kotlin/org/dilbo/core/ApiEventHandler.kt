@@ -21,12 +21,11 @@
 
 package org.dilbo.core
 
-import org.dilbo.client.logger
 import org.tfyh.api.ApiHandler
 import org.tfyh.control.Event
 import org.tfyh.control.EventHandlerIF
 import org.tfyh.control.EventType
-import org.tfyh.control.LoggerSeverity
+import org.tfyh.control.Logger
 import org.tfyh.data.DataBase
 import org.tfyh.data.SettingsLoader
 import org.tfyh.jfx.ui.StyledText
@@ -57,7 +56,7 @@ class ApiEventHandler : EventHandlerIF {
             "sessionStarted" -> {
                 // fill the transactions queue. First add the still pending write transactions of the curren API user
                 val redoCount = ApiHandler.singleton().initialiseQueue()
-                if (redoCount > 0) logger.log(LoggerSeverity.WARNING, "ApiEcentHandler.handleEvent()",
+                if (redoCount > 0) Logger.singleton().warning("ApiEcentHandler.handleEvent()",
                     "Session started. Will redo $redoCount still pending transactions of the current user.")
                 // Then add the configuration loader request for changed configuration
                 SettingsLoader.initialise()

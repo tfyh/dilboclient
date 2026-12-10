@@ -67,11 +67,11 @@ class AssetInfos: EventHandlerIF {
                 (if (damaged) " damaged" else "") +
                 (if (damagedUsable) " damaged-usable" else "")
         fun displayAs() =
-            (if (hidden) i18n.t("hidden") else "") +
-                    (if (away) i18n.t("on the water") else "") +
-                    (if (booked) i18n.t("booked") else "") +
-                    (if (damaged) i18n.t("severely damaged") else "") +
-                    (if (damagedUsable) i18n.t("damaged, but usable") else "")
+            (if (hidden) i18n.t("UutxPE|hidden") else "") +
+                    (if (away) i18n.t("1xsTzQ|on the water") else "") +
+                    (if (booked) i18n.t("YSfeMZ|booked") else "") +
+                    (if (damaged) i18n.t("mibcEq|severely damaged") else "") +
+                    (if (damagedUsable) i18n.t("7CPIPQ|damaged, but usable") else "")
     }
 
     // The list of compiled status information per asset. Uses the short uuid for index.

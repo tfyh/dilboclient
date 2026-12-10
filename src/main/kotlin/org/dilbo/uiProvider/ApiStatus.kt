@@ -24,11 +24,7 @@ import org.dilbo.storage.ResProvider
 import org.dilbo.uiProvider.Menu.Companion.menuBackgroundHover
 import org.dilbo.uiProvider.Menu.Companion.menuInsets
 import org.tfyh.api.ApiHandler
-import org.tfyh.control.Cron
-import org.tfyh.control.Event
-import org.tfyh.control.EventHandlerIF
-import org.tfyh.control.EventType
-import org.tfyh.control.PM
+import org.tfyh.control.*
 import org.tfyh.data.Config
 import org.tfyh.data.Item
 import org.tfyh.jfx.design.AppColours
@@ -36,6 +32,7 @@ import org.tfyh.jfx.design.AppDimensions
 import org.tfyh.jfx.ui.AppLabel
 import org.tfyh.jfx.ui.UIProviderIF
 import org.tfyh.jfx.ui.ViewBuilder
+import org.tfyh.util.I18n
 import org.tfyh.util.ResProviderIF
 import java.io.ByteArrayInputStream
 
@@ -125,9 +122,13 @@ class ApiStatus(override val item: Item, val dimensions: ViewBuilder.Dimensions)
         fun buildAbout(): Pane {
             val apiHandler = ApiHandler.singleton()
             val apiStatus = apiHandler.getApiStatus()
+            val i18n = I18n.singleton()
             val apiAbout = "URL: " +  apiHandler.getUrl() + "\n" +
                     "Status: " +  apiStatus + "\n" +
-                    "server: " + apiHandler.getWelcomeMessage().replace("//", "~\\")
+                    "Server: " + apiHandler.getWelcomeMessage().replace("//", "~\\") + "\n" +
+                    i18n.t("AM43OJ|Timezone: ") + apiHandler.getServerTimeZone() + "\n" +
+                    i18n.t("JSqpoN|Last response %1: %2", apiHandler.getLastContainerResult().code.toString(),
+                        apiHandler.getLastContainerResult().message)
             val apiStatusIcon =
                 getApiStatusIcon(apiStatus, ResProvider.singleton())
             return VBox(20.0, ImageView(apiStatusIcon).apply {

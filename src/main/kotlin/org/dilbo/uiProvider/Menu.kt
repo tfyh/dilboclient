@@ -102,7 +102,8 @@ class Menu(override val item: Item, val dimensions: ViewBuilder.Dimensions, val 
                 val tooltip = Tooltip(menuOption.item.label() + " [" + menuOption.item.description() + "]").apply {
                     font = AppFonts.p
                 }
-                Tooltip.install(imageView, tooltip)
+                Tooltip.install(imageView, tooltip)  // the menu tooltip will be installed for all ui complexities
+
                 if (showOption) {
                     val menuIcon = StackPane(imageView).apply {
                         border = menuBorder
@@ -206,6 +207,7 @@ class Menu(override val item: Item, val dimensions: ViewBuilder.Dimensions, val 
                 "displayList" -> UIProviderFactory.displayList(event)
                 "displayRanking" -> UIProviderFactory.displayRanking(event)
                 "editPreferences" -> formHandler.editPreferences(event)
+                "runConverter" -> UIProviderFactory.openConverter()
             }
             return true
         }

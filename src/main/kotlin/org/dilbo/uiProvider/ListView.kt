@@ -219,7 +219,7 @@ class ListView(override val item: Item, val dimensions: ViewBuilder.Dimensions):
 
         // add or keep the next list item
         val frontIcon = assetInformation.iconResource
-        val listItemText = UIProviderFactory.fill(template, row)
+        val listItemText = Record.fill(template, row)
         val endIcon = if (modified > 0) AppDrawables.emptyImage else AppDrawables["record_not_synched.png"]
         val changed = (nextListItemBox?.listItem()?.frontIcon != assetInformation.iconResource) ||
                         (nextListItemBox.listItem().endIcon != endIcon) ||
@@ -321,7 +321,7 @@ class ListView(override val item: Item, val dimensions: ViewBuilder.Dimensions):
                             else
                                 ViewBuilder.singleton().show(ViewBuilder.StageType.MESSAGE,
                                     HBox(AppLabel(
-                                        I18n.singleton().t("The boat is currently unavailable: %1.",
+                                        I18n.singleton().t("LNATyg|The boat is currently un...",
                                             assetInformation.displayAs()), Config.singleton().invalidItem, AppFonts.h3.size)))
                         }
                         "logbook" -> EventQueue.append(type = EventType.MENU_EVENT, name = "endTrip", uid = event.uid)

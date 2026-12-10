@@ -2,8 +2,7 @@ package org.dilbo.storage
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.tfyh.control.LoggerSeverity
-import org.tfyh.data.Config
+import org.tfyh.control.Logger
 import org.tfyh.util.ResProviderIF
 import java.io.File
 
@@ -41,6 +40,7 @@ class ResProvider private constructor(): ResProviderIF {
         "menu_client_enterTrip.png",
         "menu_client_reportDamage.png",
         "menu_client_requestReservation.png",
+        "menu_client_runConverter.png",
         "menu_client_sendMessage.png",
         "record_not_synched.png",
         "menu_statistics_person.png",
@@ -63,7 +63,7 @@ class ResProvider private constructor(): ResProviderIF {
     override suspend fun readBytes(path: String): ByteArray {
         val resourceAsStream = this.javaClass.getResourceAsStream(path)
         if (resourceAsStream == null) {
-            Config.singleton().logger.log(LoggerSeverity.WARNING,"ResourceProvider.readBytes()",
+            Logger.singleton().warning("ResourceProvider.readBytes()",
                 "Resource not found: $path")
             return byteArrayOf()
         }

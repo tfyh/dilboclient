@@ -19,7 +19,6 @@ import javafx.scene.image.Image
 import javafx.scene.image.ImageView
 import javafx.scene.layout.Pane
 import javafx.scene.layout.VBox
-import org.dilbo.core.UIProviderFactory.Companion.dilboAbout
 import org.tfyh.data.Config
 import org.tfyh.data.Item
 import org.tfyh.jfx.ui.AppLabel
@@ -30,6 +29,22 @@ import java.io.ByteArrayInputStream
 class DilboAbout(val resProvider: ResProviderIF): UIProviderIF {
 
     override val item: Item = Config.singleton().getItem(".app")
+
+    /**
+     * Get a summary of the current dilbo installation for display in the dialogue
+     */
+    fun dilboAbout(): String {
+        val config = Config.singleton()
+        val appURL = config.appUrl
+        val appVersion = config.appVersion
+        val language = config.language()
+        val localFilePath = config.localFilePath
+        return "the digital logbook for rowing and canoeing~\\" +
+                "\u00a9 $appURL~\\" +
+                "version: $appVersion~\\" +
+                "language: $language~\\" +
+                "local file path: $localFilePath~\\"
+    }
 
     override fun build(): Pane {
         val text = dilboAbout().replace("~\\", "\n")
